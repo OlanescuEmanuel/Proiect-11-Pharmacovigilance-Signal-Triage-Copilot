@@ -1,0 +1,141 @@
+\documentclass[runningheads,a4paper,11pt]{report}
+
+\usepackage{algorithmic}
+\usepackage{algorithm} 
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{caption}
+\usepackage{comment} 
+\usepackage{epsfig} 
+\usepackage{fancyhdr}
+\usepackage[T1]{fontenc}
+\usepackage{geometry} 
+\usepackage{graphicx}
+\usepackage[colorlinks]{hyperref} 
+\usepackage[utf8]{inputenc}
+\usepackage{multicol}
+\usepackage{multirow} 
+\usepackage{rotating}
+\usepackage{setspace}
+\usepackage{subfigure}
+\usepackage{url}
+\usepackage{verbatim}
+\usepackage{xcolor}
+
+\geometry{a4paper,top=3cm,left=2cm,right=2cm,bottom=3cm}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE,RO]{Pharmacovigilance Signal Triage Copilot}
+\fancyhead[RE,LO]{Echipa 29}
+\fancyfoot[RE,LO]{MIRPR 2026-2027}
+\fancyfoot[LE,RO]{\thepage}
+
+\renewcommand{\headrulewidth}{2pt}
+\renewcommand{\footrulewidth}{1pt}
+\renewcommand{\headrule}{\hbox to\headwidth{%
+  \color{lime}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrule}{\hbox to\headwidth{%
+  \color{lime}\leaders\hrule height \footrulewidth\hfill}}
+
+\hypersetup{
+pdftitle={Raport Tehnic - Pharmacovigilance Copilot},
+pdfauthor={Otniel, Yanira, Coleg3},
+bookmarksnumbered,
+pdfstartview={FitH},
+urlcolor=cyan,
+colorlinks=true,
+linkcolor=red,
+citecolor=green,
+}
+
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
+\linespread{1}
+\makeindex
+
+\begin{document}
+
+\begin{titlepage}
+\sloppy
+\begin{center}
+BABE\c S BOLYAI UNIVERSITY, CLUJ NAPOCA, ROM\^ ANIA\\
+FACULTY OF MATHEMATICS AND COMPUTER SCIENCE
+
+\vspace{6cm}
+\Huge \textbf{Pharmacovigilance Signal Triage Copilot}
+
+\vspace{1cm}
+\normalsize -- MIRPR report --
+\end{center}
+
+\vspace{5cm}
+\begin{flushright}
+\Large{\textbf{Team members}}\\
+Yanira Herman, Informatică Română, 233\\
+Otniel-Viorel Iacob, Informatică Română, 233\\
+Emanuel Olănescu, Informatică Română, 234
+\end{flushright}
+
+\vspace{4cm}
+\begin{center}
+2026-2027
+\end{center}
+\end{titlepage}
+
+\pagenumbering{gobble}
+
+\begin{abstract}
+Acest proiect propune dezvoltarea unui sistem inteligent (Copilot) care sprijină activitățile de farmacovigilență. 
+\begin{itemize}
+    \item \textbf{Ideea principală:} Identificarea și prioritizarea timpurie a semnalelor de siguranță medicament-eveniment din baza de date FAERS.
+    \item \textbf{Metode:} Utilizarea algoritmilor de Machine Learning pentru scorarea riscului, comparativ cu metodele statistice clasice (PRR, ROR).
+    \item \textbf{Date:} Date structurate extrase din openFDA FAERS, normalizate via RxNorm.
+    \item \textbf{Rezultate:} Aplicația generează un scor de prioritate acompaniat de metode Explainable AI (XAI) pentru a accelera procesul decizional al experților.
+\end{itemize}
+\end{abstract}
+
+\tableofcontents
+\newpage
+\setstretch{1.5}
+\pagenumbering{arabic}
+
+\chapter{Introduction}
+\label{chapter:introduction}
+
+\section{What? Why? How?}
+\label{section:what}
+Experții în farmacovigilență se confruntă zilnic cu volume masive de rapoarte privind reacțiile adverse. Analiza manuală a acestor date (extrase din sisteme precum FAERS) este lentă și predispusă la erori din cauza duplicatelor și a lipsei de standardizare a textului introdus liber (ex. denumiri comerciale diferite pentru aceeași substanță activă). 
+
+Sistemul nostru preia rapoartele brute, normalizează datele utilizând RxNorm, deduce metrici statistice de disproporționalitate (PRR, ROR, IC) și utilizează algoritmi de inteligență artificială pentru a calcula un Scor de Prioritate. Astfel, experții nu mai pierd timp cu curățarea datelor, ci se concentrează strict pe validarea clinică a semnalelor marcate ca fiind urgente de către Copilot.
+
+\chapter{Scientific Problem}
+\label{section:scientificProblem}
+
+\section{Problem definition}
+\label{section:problemDefinition}
+\textbf{Descrierea plastică:} Experții caută un ac într-un car de fân de dimensiunea unui munte. AI-ul nostru preia rolul unui asistent care elimină zgomotul și pune pe birou doar dosarele urgente, argumentând decizia.
+
+\textbf{Descrierea formală:} Problema este una de clasificare și ranking.
+\begin{itemize}
+    \item \textbf{Intrare:} O pereche medicament-reacție, descrisă printr-un vector de trăsături: scoruri PRR, ROR, IC, număr cazuri, \% cazuri grave, trend temporal.
+    \item \textbf{Ieșire:} Un scor de probabilitate $p \in [0, 1]$ care indică relevanța clinică a semnalului.
+    \item \textbf{Baseline:} Regula Evans (PRR $\geq 2$, $\chi^2 \geq 4$, cazuri $\geq 3$).
+\end{itemize}
+
+\chapter{State of the art/Related work}
+\label{chapter:stateOfArt}
+
+În dezvoltarea acestui sistem ne raportăm la următoarele lucrări de referință:
+
+Metodele de bază pentru identificarea semnalelor utilizează scoruri de disproporționalitate, precum Proportional Reporting Ratio (PRR) introdus de Evans et al. \cite{evans2001}, pe care îl vom folosi ca baseline, sau rețele bayesiene (BCPNN) propuse de Bate et al. \cite{bate1998}. Pentru etalonarea performanței, Ryan et al. \cite{ryan2013} oferă un set de date standardizat (OMOP reference set).
+
+Abordările moderne utilizează Machine Learning. De exemplu, rețelele convoluționale pe grafuri (GCN) au fost aplicate cu succes pe baze de date precum FAERS și SIDER obținând un ROC-AUC de 0.87 \cite{zitnik2018}. Pentru preprocesarea limbajului clinic, modele tip Transformer precum BioBERT \cite{lee2020} au atins scoruri F1 de 0.91 pe recunoașterea entităților. Rețelele recurente (BiLSTM) sunt, de asemenea, eficiente pe texte nestructurate din social media, depășind metodele clasice SVM \cite{cocos2017}.
+
+\bibliographystyle{plain}
+\bibliography{BibAll}
+
+\end{document}
