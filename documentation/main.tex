@@ -24,6 +24,8 @@
 \usepackage{url}
 \usepackage{verbatim}
 \usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
 
 \geometry{a4paper,top=3cm,left=2cm,right=2cm,bottom=3cm}
 
@@ -43,7 +45,7 @@
 
 \hypersetup{
 pdftitle={Raport Tehnic - Pharmacovigilance Copilot},
-pdfauthor={Otniel, Yanira, Coleg3},
+pdfauthor={Yanira Herman, Otniel-Viorel Iacob, Emanuel Olănescu},
 bookmarksnumbered,
 pdfstartview={FitH},
 urlcolor=cyan,
@@ -77,7 +79,7 @@ FACULTY OF MATHEMATICS AND COMPUTER SCIENCE
 \Large{\textbf{Team members}}\\
 Yanira Herman, Informatică Română, 233\\
 Otniel-Viorel Iacob, Informatică Română, 233\\
-Emanuel Olănescu, Informatică Română, 234
+Emanuel Olănescu, Informatică Română, 235
 \end{flushright}
 
 \vspace{4cm}
@@ -112,6 +114,19 @@ Experții în farmacovigilență se confruntă zilnic cu volume masive de rapoar
 
 Sistemul nostru preia rapoartele brute, normalizează datele utilizând RxNorm, deduce metrici statistice de disproporționalitate (PRR, ROR, IC) și utilizează algoritmi de inteligență artificială pentru a calcula un Scor de Prioritate. Astfel, experții nu mai pierd timp cu curățarea datelor, ci se concentrează strict pe validarea clinică a semnalelor marcate ca fiind urgente de către Copilot.
 
+\section{Funcționalitățile aplicației (MVP)}
+\label{section:app}
+Aplicația este implementată în Python, cu interfața realizată în Streamlit, și utilizează date reale din baza FDA Adverse Event Reporting System (FAERS), accesate prin API-ul public openFDA (aproximativ 20,7 milioane de rapoarte). În această etapă sunt monitorizate 7 perechi medicament--reacție adversă (semnale candidate), alese astfel încât să cuprindă atât semnale confirmate (de exemplu levofloxacină -- ruptură de tendon), cât și asocieri fără relevanță clinică (de exemplu atorvastatină -- cefalee).
+
+Flow-ul de bază al aplicației este format din trei ecrane:
+\begin{enumerate}
+    \item \textbf{Surse de date:} prezintă volumul de date disponibil în FAERS și numărul de rapoarte pentru semnalele monitorizate, precum și problema denumirilor neuniforme ale medicamentelor (de exemplu denumirea comercială ,,LIPITOR'' în locul substanței active atorvastatină), care justifică etapa de normalizare.
+    \item \textbf{Triajul semnalelor:} afișează lista semnalelor ordonată descrescător după scorul de prioritate AI, împreună cu indicatorii statistici clasici: numărul de cazuri, PRR, ROR, IC, procentul de cazuri grave, evoluția raportărilor în ultimele 12 luni și verdictul regulii Evans. Utilizatorul poate filtra lista după prioritate și scor și poate selecta un semnal pentru detaliere.
+    \item \textbf{Signal Packet:} pentru semnalul selectat sunt afișate scorul de prioritate, explicația acestuia (factorii care au crescut sau au scăzut scorul), evoluția lunară a raportărilor, tabelul de contingență $2 \times 2$ și indicatorii statistici cu intervale de încredere de 95\%, distribuția pe sexe a pacienților, cele mai recente cazuri reale și recomandări pentru investigații suplimentare. Pachetul poate fi exportat în format JSON.
+\end{enumerate}
+
+Indicatorii statistici sunt calculați din date reale. Conform cerințelor etapei, \textbf{scorul de prioritate, factorii explicativi și textul explicației sunt hard-codați manual}. Aplicația obține predicția printr-o singură funcție (\texttt{predict}), astfel încât în etapele următoare implementarea hard-codată va fi înlocuită cu cel mai bun model antrenat, fără modificări ale interfeței.
+
 \chapter{Scientific Problem}
 \label{section:scientificProblem}
 
@@ -124,7 +139,34 @@ Sistemul nostru preia rapoartele brute, normalizează datele utilizând RxNorm, 
     \item \textbf{Intrare:} O pereche medicament-reacție, descrisă printr-un vector de trăsături: scoruri PRR, ROR, IC, număr cazuri, \% cazuri grave, trend temporal.
     \item \textbf{Ieșire:} Un scor de probabilitate $p \in [0, 1]$ care indică relevanța clinică a semnalului.
     \item \textbf{Baseline:} Regula Evans (PRR $\geq 2$, $\chi^2 \geq 4$, cazuri $\geq 3$).
+    \item \textbf{Utilizatori:} experți în farmacovigilență din companiile farmaceutice, analiști de date medicale și autorități de reglementare (FDA, EMA, ANMDMR).
+    \item \textbf{De ce este important:} metodele statistice clasice generează un număr mare de alarme, multe dintre ele corespunzând unor reacții deja cunoscute sau unor raportări stimulate; prioritizarea automată reduce timpul de triaj și permite detectarea mai rapidă a problemelor reale de siguranță.
+    \item \textbf{Măsurarea performanței:} Recall (prioritar, deoarece ratarea unui semnal real este eroarea cea mai gravă), Precision și F1-score, ROC-AUC, PR-AUC (potrivit pentru clase dezechilibrate) și Precision@k (proporția semnalelor reale între primele $k$ semnale din listă). Rezultatele modelului vor fi comparate cu regula Evans.
 \end{itemize}
+
+Etapele sistemului sunt prezentate în abstractul grafic din Figura~\ref{fig:graphicalAbstract}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    node distance=0.45cm,
+    box/.style={draw, rounded corners, fill=lime!15, align=center, minimum width=9cm, minimum height=0.9cm, font=\small},
+    ai/.style={box, fill=orange!20},
+    arrow/.style={-{Latex[length=2.5mm]}, thick}
+]
+\node[box] (s1) {Rapoarte brute openFDA FAERS};
+\node[box, below=of s1] (s2) {Curățare și deduplicare a cazurilor};
+\node[box, below=of s2] (s3) {Normalizare: medicamente (RxNorm), reacții (MedDRA)};
+\node[box, below=of s3] (s4) {Statistici de disproporționalitate: PRR, ROR, IC, $\chi^2$, trend};
+\node[ai, below=of s4] (s5) {Model AI de triaj};
+\node[ai, below=of s5] (s6) {Scor de prioritate $p \in [0,1]$ și explicație (XAI)};
+\node[box, below=of s6] (s7) {Dashboard: listă prioritizată și Signal Packet};
+\foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5, s5/s6, s6/s7}
+    \draw[arrow] (\a) -- (\b);
+\end{tikzpicture}
+\caption{Abstract grafic: etapele sistemului Pharmacovigilance Signal Triage Copilot. Etapele marcate cu portocaliu corespund componentei de inteligență artificială.}
+\label{fig:graphicalAbstract}
+\end{figure}
 
 \chapter{State of the art/Related work}
 \label{chapter:stateOfArt}
