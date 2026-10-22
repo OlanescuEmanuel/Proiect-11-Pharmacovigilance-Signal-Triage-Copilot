@@ -1,4 +1,4 @@
-# SPECS.md — Pharmacovigilance Signal Triage Copilot
+# Pharmacovigilance Signal Triage Copilot
 
 > Milestone 1 · Designing Innovative Products (PPI) · UBB
 
