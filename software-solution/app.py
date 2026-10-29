@@ -1,10 +1,12 @@
 """
-Pharmacovigilance Signal Triage Copilot - Stage 1 MVP (basic flow).
+Pharmacovigilance Signal Triage Copilot - walking skeleton (MVP).
 
 Flow:  1. Data sources  ->  2. Signal triage (prioritized list)  ->  3. Signal Packet (details)
 
 The statistics are computed from real openFDA FAERS data (data/signals_faers.json).
-The AI priority score and explanation are hard-coded for now (see mock_model.py).
+The AI priority score and explanation are hard-coded for now (see mock_model.py); the app
+already handles every AI state: waiting, result and error (the mock can simulate latency
+and failures, see "Demo controls" in the sidebar).
 
 Run:  python -m streamlit run app.py
 """
@@ -22,20 +24,18 @@ import signal_stats
 
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "signals_faers.json"
 PAGES = ["1. Data sources", "2. Signal triage", "3. Signal Packet"]
-PRIORITY_COLORS = {"High": "#d64545", "Medium": "#e0a030", "Low": "#4a9a5c"}
+PRIORITIES = ["High", "Medium", "Low"]
+PRIORITY_RANK = {"High": 0, "Medium": 1, "Low": 2, "Unavailable": 3}
+PRIORITY_COLORS = {"High": "#d64545", "Medium": "#e0a030", "Low": "#4a9a5c", "Unavailable": "#888888"}
+AI_DISCLAIMER = "AI suggestion · may be wrong"
 
 st.set_page_config(page_title="PV Signal Triage Copilot", page_icon="💊", layout="wide")
 
 
 @st.cache_data
-def load_signals():
+def load_data():
     data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-    rows = []
-    for signal in data["signals"]:
-        stats = signal_stats.compute_all(signal)
-        prediction = mock_model.predict(signal, stats)
-        rows.append({"signal": signal, "stats": stats, "prediction": prediction})
-    rows.sort(key=lambda r: r["prediction"]["score"], reverse=True)
+    rows = [{"signal": s, "stats": signal_stats.compute_all(s)} for s in data["signals"]]
     return data, rows
 
 
@@ -43,28 +43,126 @@ def title(signal):
     return f"{signal['drug'].capitalize()} — {signal['event'].capitalize()}"
 
 
-def open_packet(signal_id):
-    st.session_state.selected_signal = signal_id
+data, rows = load_data()
+by_id = {r["signal"]["id"]: r for r in rows}
+all_ids = list(by_id)
+
+st.session_state.setdefault("page", PAGES[0])
+st.session_state.setdefault("selected_signal", all_ids[0])
+st.session_state.setdefault("ai_results", {})   # signal id -> {"ok", "prediction" | "error", "at"}
+st.session_state.setdefault("overrides", {})    # signal id -> {"label", "note"} set by the expert
+st.session_state.setdefault("history", {})      # signal id -> previous overrides (for undo)
+st.session_state.setdefault("feedback", {})     # signal id -> {"useful": bool, "comment": str}
+ai_results = st.session_state.ai_results
+overrides = st.session_state.overrides
+
+
+# ---------------------------------------------------------------- AI calls (waiting / result / error)
+def run_ai(ids, label):
+    """Calls the (mock) model for the given signals and shows the waiting state while it runs."""
+    latency = st.session_state.get("latency", 1.0)
+    failures = 0
+    with st.status(label, expanded=True) as status:
+        for i, sid in enumerate(ids, 1):
+            r = by_id[sid]
+            st.write(f"Scoring {title(r['signal'])} ({i}/{len(ids)})…")
+            try:
+                prediction = mock_model.predict(r["signal"], r["stats"], latency_s=latency / len(ids),
+                                                fail=st.session_state.get("simulate_failure", False))
+                ai_results[sid] = {"ok": True, "prediction": prediction, "at": datetime.now()}
+            except mock_model.AIServiceError as error:
+                ai_results[sid] = {"ok": False, "error": str(error), "at": datetime.now()}
+                failures += 1
+        if failures:
+            status.update(label=f"AI analysis failed for {failures} of {len(ids)} signal(s)",
+                          state="error", expanded=False)
+        else:
+            status.update(label=f"AI analysis complete ({len(ids)} signal(s))", state="complete",
+                          expanded=False)
+
+
+def ensure_ai(ids, label="Analyzing signals with the AI model…"):
+    missing = [sid for sid in ids if sid not in ai_results]
+    if missing:
+        run_ai(missing, label)
+
+
+def ai_prediction(sid):
+    result = ai_results.get(sid)
+    return result["prediction"] if result and result["ok"] else None
+
+
+def final_priority(sid):
+    """The expert's priority if they changed it, otherwise the AI suggestion."""
+    if sid in overrides:
+        return overrides[sid]["label"], "Expert"
+    prediction = ai_prediction(sid)
+    return (prediction["label"], "AI") if prediction else ("Unavailable", "—")
+
+
+def open_packet(sid):
+    st.session_state.selected_signal = sid
     st.session_state.page = PAGES[2]
 
 
 # ---------------------------------------------------------------- sidebar
-data, rows = load_signals()
-by_id = {r["signal"]["id"]: r for r in rows}
-st.session_state.setdefault("page", PAGES[0])
-st.session_state.setdefault("selected_signal", rows[0]["signal"]["id"])
-
 with st.sidebar:
     st.title("💊 PV Signal Triage Copilot")
     st.radio("Navigation", PAGES, key="page")
     st.divider()
     st.caption(f"Data: openFDA FAERS, fetched {data['fetched_at'][:10]}")
-    st.caption(f"AI model: {rows[0]['prediction']['model']}")
-    st.warning("MVP: the AI scores and explanations are hard-coded. "
-               "The statistics are computed from real FAERS data.", icon="⚠️")
+    st.caption(f"AI model: {mock_model.MODEL_VERSION}")
+    with st.expander("ℹ️ What the AI can and can't do", expanded=False):
+        st.markdown(
+            "**It can:** rank drug–event pairs by how likely they are to need attention, "
+            "and show which factors raised or lowered the score.  \n"
+            "**It can't:** prove that a drug caused a reaction, read case narratives "
+            "(not available in public FAERS) or take regulatory decisions.  \n"
+            "**You decide:** every score is a suggestion; you can change the priority of any signal.  \n"
+            "**Now:** the model is a hard-coded placeholder; the statistics are real."
+        )
+    with st.expander("🧪 Demo controls (mock AI)", expanded=False):
+        st.slider("Simulated AI response time (s)", 0.0, 10.0, 1.0, 0.5, key="latency",
+                  help="Increase it to see the waiting state.")
+        st.toggle("Simulate AI failure", key="simulate_failure",
+                  help="The next AI call fails, to show the error state. Then press Retry.")
+        st.button("Clear AI results", on_click=lambda: ai_results.clear(),
+                  help="Forget all AI results; they are recomputed on the next page view.")
 
 
 # ---------------------------------------------------------------- page 1
+BRAND_NAMES = {
+    "atorvastatin": {"LIPITOR", "TORVAST", "SORTIS", "CADUET"},
+    "levofloxacin": {"LEVAQUIN", "TAVANIC", "CRAVIT"},
+    "semaglutide": {"OZEMPIC", "WEGOVY", "RYBELSUS"},
+    "montelukast": {"SINGULAIR"},
+    "pioglitazone": {"ACTOS", "ACTOPLUS MET", "DUETACT", "COMPETACT"},
+    "metformin": {"GLUCOPHAGE", "JANUMET", "GLUCOVANCE", "SYNJARDY", "XIGDUO"},
+}
+
+# Mocked: deduplication is not implemented yet (user story US1). In-memory example only.
+MOCK_DUPLICATES = [
+    {"Group": "D-1", "Reports": "DEMO-1001, DEMO-1002", "Matched on": "same age, sex, country, event date and drugs",
+     "Similarity": 0.97, "Decision": "Duplicate"},
+    {"Group": "D-2", "Reports": "DEMO-1003, DEMO-1004", "Matched on": "follow-up version of the same case",
+     "Similarity": 0.99, "Decision": "Duplicate"},
+    {"Group": "D-3", "Reports": "DEMO-1005, DEMO-1006", "Matched on": "same drugs and event, different age",
+     "Similarity": 0.62, "Decision": "Needs review"},
+]
+
+
+def normalize_name(raw, drug):
+    """Simple matching of a raw drug name to the monitored ingredient (RxNorm is planned)."""
+    name = (raw or "").upper()
+    if name in BRAND_NAMES.get(drug, set()):
+        return drug, "brand name"
+    if drug.upper() == name:
+        return drug, "exact"
+    if drug.upper() in name:
+        return drug, "name + dose / form"
+    return "—", "not matched"
+
+
 def page_data_sources():
     st.header("Data sources")
     st.write(
@@ -79,21 +177,33 @@ def page_data_sources():
     c3.metric("Reports for these signals", f"{sum(r['stats']['cases'] for r in rows):,}")
     c4.metric("Pass the classic PRR rule", sum(r["stats"]["evans_signal"] for r in rows))
 
-    st.subheader("Why the data needs cleaning: drug names as reported")
-    st.write(
-        "The same active ingredient appears under brand names, salts, typos or combinations. "
-        "The copilot groups them using the FDA-normalized generic name (later: RxNorm)."
-    )
-    names = []
+    st.subheader("Data quality")
+    st.markdown("**Drug names as reported → active ingredient**")
+    st.caption("The same ingredient appears under brand names, doses, forms or typos. "
+               "Normalization examples are listed first. Matching is simple for now (RxNorm is planned).")
+    names = {}
     for r in rows:
+        drug = r["signal"]["drug"]
         for case in r["signal"]["examples"]:
-            for raw in dict.fromkeys(case["drugs_as_reported"]):
-                names.append({"Raw name in report": raw, "Report ID": case["report_id"],
-                              "Normalized ingredient (if matched)": r["signal"]["drug"]
-                              if r["signal"]["drug"].upper() in (raw or "").upper()
-                              or raw in _brand_names(r["signal"]["drug"]) else "—"})
-    st.dataframe(pd.DataFrame(names).drop_duplicates("Raw name in report").head(25),
-                 hide_index=True, width="stretch")
+            for raw in dict.fromkeys(filter(None, case["drugs_as_reported"])):
+                ingredient, how = normalize_name(raw, drug)
+                if raw not in names or names[raw]["Normalized ingredient"] == "—":
+                    names[raw] = {"Raw name in report": raw, "Normalized ingredient": ingredient,
+                                  "How": how, "Example report": case["report_id"]}
+    order = {"brand name": 0, "name + dose / form": 1, "exact": 2, "not matched": 3}
+    table = sorted(names.values(), key=lambda n: order[n["How"]])
+    matched = sum(n["How"] != "not matched" for n in table)
+    st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch", height=280)
+    st.caption(f"{matched} of {len(table)} distinct names in the example cases were mapped to a "
+               "monitored ingredient; the others are co-medications.")
+
+    st.markdown("**Duplicate reports**")
+    st.badge("Mock data", icon="🧪", color="orange")
+    st.caption("Deduplication is not implemented yet: the counts in this app are per report. "
+               "The table shows how detected duplicates will be presented (example data, not real reports).")
+    st.dataframe(pd.DataFrame(MOCK_DUPLICATES), hide_index=True, width="stretch",
+                 column_config={"Similarity": st.column_config.ProgressColumn(
+                     "Similarity", min_value=0, max_value=1, format="%.2f")})
 
     st.subheader("Pipeline")
     st.markdown(
@@ -103,35 +213,48 @@ def page_data_sources():
         "4. **AI model** estimates the priority score + explanation (hard-coded in this MVP)  \n"
         "5. **Signal Packet** is generated for the safety expert"
     )
-    st.button("Go to the signal triage list →", on_click=lambda: st.session_state.update(page=PAGES[1]))
-
-
-BRAND_NAMES = {
-    "atorvastatin": {"LIPITOR", "TORVAST", "SORTIS", "CADUET"},
-    "levofloxacin": {"LEVAQUIN", "TAVANIC", "CRAVIT"},
-    "semaglutide": {"OZEMPIC", "WEGOVY", "RYBELSUS"},
-    "montelukast": {"SINGULAIR"},
-    "pioglitazone": {"ACTOS", "ACTOPLUS MET", "DUETACT", "COMPETACT"},
-    "metformin": {"GLUCOPHAGE", "JANUMET", "GLUCOVANCE", "SYNJARDY", "XIGDUO"},
-}
-
-
-def _brand_names(drug):
-    return BRAND_NAMES.get(drug, set())
+    st.button("Go to the signal triage list →", type="primary",
+              on_click=lambda: st.session_state.update(page=PAGES[1]))
 
 
 # ---------------------------------------------------------------- page 2
 def page_triage():
     st.header("Signal triage — which drug-event pairs need attention now, and why?")
-    col1, col2 = st.columns([2, 1])
-    levels = col1.multiselect("Priority", ["High", "Medium", "Low"], default=["High", "Medium", "Low"])
-    min_score = col2.slider("Minimum AI score", 0.0, 1.0, 0.0, 0.05)
+    if st.button("🔄 Re-run AI scoring", help="Ask the AI model again for all signals."):
+        run_ai(all_ids, "Re-analyzing all signals with the AI model…")
+    ensure_ai(all_ids)
 
-    visible = [r for r in rows if r["prediction"]["label"] in levels
-               and r["prediction"]["score"] >= min_score]
+    failed = [sid for sid in all_ids if not ai_results[sid]["ok"]]
+    if failed:
+        st.error(f"The AI model could not score {len(failed)} of {len(all_ids)} signals "
+                 f"({ai_results[failed[0]]['error']}). Their priority is shown as *Unavailable* and they are "
+                 "ordered by the classic PRR. All statistics are still available.", icon="⚠️")
+        st.button("Retry AI scoring", type="primary", key="retry_list",
+                  on_click=lambda: [ai_results.pop(sid) for sid in failed])
+    st.badge(AI_DISCLAIMER, icon="🤖", color="blue")
+    st.caption("Priorities are AI suggestions. You can change the priority of any signal in its Signal Packet.")
+
+    col1, col2 = st.columns([2, 1])
+    options = PRIORITIES + (["Unavailable"] if failed else [])
+    levels = col1.multiselect("Priority", options, default=options)
+    min_score = col2.slider("Minimum AI score", 0.0, 1.0, 0.0, 0.05,
+                            help="Signals without an AI score are always shown.")
+
+    visible = []
+    for sid in all_ids:
+        r, prediction = by_id[sid], ai_prediction(sid)
+        label, source = final_priority(sid)
+        if label in levels and (prediction is None or prediction["score"] >= min_score):
+            visible.append((sid, r, prediction, label, source))
+    visible.sort(key=lambda v: (PRIORITY_RANK[v[3]], -(v[2]["score"] if v[2] else 0), -v[1]["stats"]["prr"]))
+
+    if not visible:
+        st.info("No signal matches the filters.")
+        return
     table = pd.DataFrame([{
-        "Priority": r["prediction"]["label"],
-        "AI score": r["prediction"]["score"],
+        "Priority": label,
+        "Set by": "Expert ✎" if source == "Expert" else source,
+        "AI score": prediction["score"] if prediction else None,
         "Drug": r["signal"]["drug"].capitalize(),
         "Adverse event": r["signal"]["event"].capitalize(),
         "Cases": r["stats"]["cases"],
@@ -141,13 +264,9 @@ def page_triage():
         "Serious %": round(r["stats"]["serious_pct"], 1),
         "Trend 12m": (f"{r['stats']['trend_12m']:+.0%}" if r["stats"]["trend_12m"] is not None else "n/a"),
         "Classic rule": "signal" if r["stats"]["evans_signal"] else "—",
-    } for r in visible])
+    } for _, r, prediction, label, source in visible])
 
-    if table.empty:
-        st.info("No signal matches the filters.")
-        return
-
-    st.caption("Select a row to open its Signal Packet. Sorted by AI priority score.")
+    st.caption("Select a row to open its Signal Packet.")
     event = st.dataframe(
         table.style.map(lambda v: f"color: {PRIORITY_COLORS[v]}; font-weight: bold", subset=["Priority"]),
         hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
@@ -155,9 +274,9 @@ def page_triage():
             "AI score", min_value=0, max_value=1, format="%.2f")},
     )
     if event.selection.rows:
-        selected = visible[event.selection.rows[0]]
-        st.button(f"Open Signal Packet: {title(selected['signal'])} →", type="primary",
-                  on_click=open_packet, args=(selected["signal"]["id"],))
+        sid, r = visible[event.selection.rows[0]][:2]
+        st.button(f"Open Signal Packet: {title(r['signal'])} →", type="primary",
+                  on_click=open_packet, args=(sid,))
 
     with st.expander("How to read the indicators"):
         st.markdown(
@@ -167,45 +286,136 @@ def page_triage():
             "- **Classic rule** — Evans criterion: PRR ≥ 2, χ² ≥ 4, at least 3 cases. "
             "This is the non-AI baseline the model must beat.  \n"
             "- **AI score** — estimated probability that the signal is clinically relevant and "
-            "needs attention (hard-coded in the MVP)."
+            "needs attention (hard-coded in the MVP).  \n"
+            "- **Set by** — *AI* if the priority is the AI suggestion, *Expert ✎* if you changed it."
         )
 
 
 # ---------------------------------------------------------------- page 3
+def save_feedback(sid):
+    value = st.session_state.get(f"feedback_widget_{sid}")
+    if value is not None:
+        st.session_state.feedback[sid] = {"useful": value == 1, "comment": ""}
+
+
+def save_override(sid, label, note):
+    st.session_state.history.setdefault(sid, []).append(overrides.get(sid))
+    overrides[sid] = {"label": label, "note": note}
+
+
+def undo_override(sid):
+    history = st.session_state.history.get(sid)
+    previous = history.pop() if history else None
+    if previous:
+        overrides[sid] = previous
+    else:
+        overrides.pop(sid, None)
+
+
+def description(signal, stats):
+    """Description and context of the signal - every number comes from the data."""
+    months = sorted(signal["monthly"])
+    period = f"between {months[0]} and {months[-1]}" if months else ""
+    return (
+        f"**{signal['drug'].capitalize()}** and the adverse event **{signal['event'].lower()}** appear together in "
+        f"**{stats['cases']:,}** FAERS reports received {period} "
+        f"({stats['serious_pct']:.0f}% serious, {signal['deaths']:,} with a fatal outcome). "
+        f"The event is reported **{stats['prr']:.1f} times** more often with {signal['drug']} than with all "
+        f"other drugs (PRR). Classic rule (Evans): **{'signal' if stats['evans_signal'] else 'no signal'}**."
+    )
+
+
 def page_packet():
-    options = [r["signal"]["id"] for r in rows]
+    options = all_ids
     signal_id = st.selectbox("Signal", options, index=options.index(st.session_state.selected_signal),
                              format_func=lambda i: title(by_id[i]["signal"]))
     st.session_state.selected_signal = signal_id
-    r = by_id[signal_id]
-    signal, stats, pred = r["signal"], r["stats"], r["prediction"]
+    signal, stats = by_id[signal_id]["signal"], by_id[signal_id]["stats"]
 
+    st.button("← Back to the triage list", on_click=lambda: st.session_state.update(page=PAGES[1]))
     st.header(f"Signal Packet: {title(signal)}")
+
+    # 1. description and context
+    st.subheader("1. Description and context")
+    st.markdown(description(signal, stats))
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("AI priority score", f"{pred['score']:.2f}", pred["label"],
-              delta_color="inverse" if pred["label"] != "Low" else "normal")
-    c2.metric("Cases (FAERS)", f"{stats['cases']:,}")
-    c3.metric("PRR [95% CI]", f"{stats['prr']:.2f}", f"{stats['prr_lo']:.2f} – {stats['prr_hi']:.2f}",
+    c1.metric("Cases (FAERS)", f"{stats['cases']:,}")
+    c2.metric("PRR [95% CI]", f"{stats['prr']:.2f}", f"{stats['prr_lo']:.2f} – {stats['prr_hi']:.2f}",
               delta_color="off")
-    c4.metric("Reports last 12 months", stats["reports_last_12m"],
+    c3.metric("Reports last 12 months", stats["reports_last_12m"],
               f"{stats['trend_12m']:+.0%} vs previous 12m" if stats["trend_12m"] is not None else None,
               delta_color="inverse")
+    c4.metric("Classic rule (Evans)", "signal" if stats["evans_signal"] else "no signal")
 
-    # 1. explanation
-    st.subheader("Why this priority? (AI explanation)")
-    st.info(pred["explanation"])
-    if pred["factors"]:
-        factors = pd.DataFrame(pred["factors"], columns=["Factor", "Contribution"])
-        chart = alt.Chart(factors).mark_bar().encode(
-            x=alt.X("Contribution:Q", title=f"Contribution to the score (base = {pred['base_score']:.2f})"),
-            y=alt.Y("Factor:N", sort="-x", title=None),
-            color=alt.condition("datum.Contribution > 0", alt.value("#d64545"), alt.value("#4a9a5c")),
-            tooltip=["Factor", alt.Tooltip("Contribution:Q", format="+.2f")],
-        ).properties(height=40 * len(factors) + 20)
-        st.altair_chart(chart, use_container_width=True)
+    # 2. AI assessment: waiting / result / error
+    st.subheader("2. Why this priority? (AI assessment)")
+    with st.container(border=True):
+        failed_before = signal_id in ai_results and not ai_results[signal_id]["ok"]
+        if st.button("Retry" if failed_before else "🔄 Regenerate", key=f"regen_{signal_id}",
+                     type="primary" if failed_before else "secondary",
+                     help="Ask the AI model again for this signal."):
+            run_ai([signal_id], f"Re-analyzing {title(signal)}…")
+        ensure_ai([signal_id], f"Analyzing {title(signal)} with the AI model…")
+        result = ai_results[signal_id]
 
-    # 2. temporal evolution
-    st.subheader("Temporal evolution of the reports")
+        if not result["ok"]:
+            st.error(f"The AI assessment is not available: {result['error']} "
+                     "The statistics, chart and cases below are not affected. Press **Retry** to try again.",
+                     icon="⚠️")
+        else:
+            prediction = result["prediction"]
+            label, source = final_priority(signal_id)
+            m1, m2 = st.columns(2)
+            m1.metric("AI priority score", f"{prediction['score']:.2f}", prediction["label"],
+                      delta_color="inverse" if prediction["label"] != "Low" else "normal")
+            m2.metric("Final priority", label, "set by you" if source == "Expert" else "AI suggestion",
+                      delta_color="off")
+            st.badge(f"{AI_DISCLAIMER} · {prediction['model']} · generated {result['at']:%H:%M:%S}",
+                     icon="🤖", color="blue")
+            st.info(prediction["explanation"])
+            if prediction["factors"]:
+                factors = pd.DataFrame(prediction["factors"], columns=["Factor", "Contribution"])
+                chart = alt.Chart(factors).mark_bar().encode(
+                    x=alt.X("Contribution:Q",
+                            title=f"Contribution to the score (base = {prediction['base_score']:.2f})"),
+                    y=alt.Y("Factor:N", sort="-x", title=None),
+                    color=alt.condition("datum.Contribution > 0", alt.value("#d64545"), alt.value("#4a9a5c")),
+                    tooltip=["Factor", alt.Tooltip("Contribution:Q", format="+.2f")],
+                ).properties(height=40 * len(factors) + 20)
+                st.altair_chart(chart, use_container_width=True)
+                st.caption("Red factors raised the score, green factors lowered it.")
+            st.caption(f"Sources: {stats['cases']:,} openFDA FAERS reports (fetched {data['fetched_at'][:10]}); "
+                       "PRR, ROR, IC and trend computed from these reports; see sections 3 and 4.")
+
+            st.markdown("**Was this explanation useful?**")
+            st.feedback("thumbs", key=f"feedback_widget_{signal_id}", on_change=save_feedback, args=(signal_id,))
+            given = st.session_state.feedback.get(signal_id)
+            if given:
+                if not given["useful"]:
+                    given["comment"] = st.text_input("What was wrong? (optional)", value=given["comment"],
+                                                     key=f"feedback_comment_{signal_id}")
+                st.caption(f"Feedback recorded: {'👍 useful' if given['useful'] else '👎 not useful'}. Thank you.")
+
+    # expert decision: the human has the last word
+    with st.container(border=True):
+        st.markdown("**Your assessment** — the AI suggests, you decide.")
+        current, source = final_priority(signal_id)
+        if source == "Expert":
+            ai_label = ai_prediction(signal_id)["label"] if ai_prediction(signal_id) else "unavailable"
+            note = overrides[signal_id]["note"]
+            st.success(f"You set the priority to **{current}** (AI suggestion: {ai_label})."
+                       + (f" Note: {note}" if note else ""))
+            st.button("↩ Undo my change", key=f"undo_{signal_id}", on_click=undo_override, args=(signal_id,))
+        with st.form(key=f"override_{signal_id}"):
+            new_label = st.radio("Priority", PRIORITIES, horizontal=True,
+                                 index=PRIORITIES.index(current) if current in PRIORITIES else 1)
+            new_note = st.text_area("Reason (optional)", placeholder="e.g. already assessed by PRAC in 2024")
+            if st.form_submit_button("Save my priority"):
+                save_override(signal_id, new_label, new_note)
+                st.rerun()
+
+    # 3. temporal evolution
+    st.subheader("3. Temporal evolution of the reports")
     monthly = pd.DataFrame(list(signal["monthly"].items()), columns=["Month", "Reports"])
     monthly["Month"] = pd.to_datetime(monthly["Month"])
     line = alt.Chart(monthly).mark_area(line=True, opacity=0.3).encode(
@@ -214,10 +424,10 @@ def page_packet():
     ).properties(height=260)
     st.altair_chart(line, use_container_width=True)
 
-    # 3. statistics + demographics
+    # 4. statistics + demographics
     left, right = st.columns([3, 2])
     with left:
-        st.subheader("Statistical indicators")
+        st.subheader("4. Statistical indicators")
         st.dataframe(pd.DataFrame([
             ["Cases with drug and event (a)", f"{signal['a']:,}"],
             ["Drug, other events (b)", f"{signal['b']:,}"],
@@ -240,8 +450,8 @@ def page_packet():
         ).properties(height=260)
         st.altair_chart(pie, use_container_width=True)
 
-    # 4. example cases
-    st.subheader("Representative cases (most recent)")
+    # 5. example cases
+    st.subheader("5. Representative cases (most recent)")
     cases = pd.DataFrame([{
         "Report ID": c["report_id"],
         "Received": datetime.strptime(c["received"], "%Y%m%d").date() if c["received"] else None,
@@ -255,15 +465,24 @@ def page_packet():
     } for c in signal["examples"]])
     st.dataframe(cases, hide_index=True, width="stretch")
 
-    # 5. recommendations
-    st.subheader("Recommended next steps")
-    for rec in pred["recommendations"]:
-        st.markdown(f"- {rec}")
+    # 6. recommendations
+    st.subheader("6. Recommended next steps")
+    prediction = ai_prediction(signal_id)
+    if prediction:
+        for rec in prediction["recommendations"]:
+            st.markdown(f"- {rec}")
+        st.caption(AI_DISCLAIMER)
+    else:
+        st.warning("Recommendations are generated by the AI model and are not available right now.")
 
     st.download_button("⬇ Download Signal Packet (JSON)", file_name=f"signal_packet_{signal_id}.json",
                        mime="application/json",
                        data=json.dumps({"signal": f"{signal['drug']} - {signal['event']}",
-                                        "prediction": pred, "statistics": stats,
+                                        "description": description(signal, stats).replace("**", ""),
+                                        "ai_prediction": prediction,
+                                        "expert_priority": overrides.get(signal_id),
+                                        "feedback": st.session_state.feedback.get(signal_id),
+                                        "statistics": stats,
                                         "monthly_reports": signal["monthly"],
                                         "example_cases": signal["examples"]}, indent=2, default=str))
 

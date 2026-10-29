@@ -24,7 +24,7 @@ After a drug is approved, new adverse reactions often appear only once it is use
 - **the volume is very large** and keeps growing (e.g. FDA FAERS receives over a million reports per year);
 - **the data is messy**: missing fields, the same drug written in many ways (brand name vs. active substance, typos), the same reaction described differently;
 - **there are duplicate cases** (the same case reported by both patient and physician, or submitted several times);
-- **much of the information is in free text** (the case narrative), not in structured fields.
+- **key fields are typed by hand**: drug names are free text written by the reporter (brand names, doses and forms mixed in one field), and fields are often empty or wrong. The case narratives themselves are **not** included in the public FAERS data (they are removed for privacy); reactions are already coded as MedDRA terms.
 
 As a result, pharmacovigilance experts spend a lot of time cleaning data and compiling documentation, and real signals may be detected late.
 
@@ -53,7 +53,7 @@ As a result, pharmacovigilance experts spend a lot of time cleaning data and com
 >
 > **We will know we are right when:** on historical data, signals later confirmed by authorities rank higher in our list than in the baseline ranking, and an expert finds the explanations useful.
 
-**Why now:** the data is public (openFDA / FAERS), the statistical methods are standard, and language models make it cheap to extract information from free text and generate reports. The hard part is no longer building, but choosing what matters and verifying it.
+**Why now:** the data is public (openFDA / FAERS), the statistical methods are standard, and AI models make it cheap to normalize messy fields, combine many indicators into one score and generate readable reports. The hard part is no longer building, but choosing what matters and verifying it.
 
 ---
 

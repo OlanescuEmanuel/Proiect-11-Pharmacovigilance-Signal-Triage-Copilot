@@ -1,14 +1,26 @@
 """
-PLACEHOLDER for the AI prioritization model (Stage 1 - MVP).
+PLACEHOLDER for the AI prioritization model (MVP / walking skeleton).
 
-The priority scores, factor contributions and explanations below are HARD-CODED by hand,
-as required for the first stage. The interface (predict(signal, stats) -> dict) is the one
-the real model will implement: in Stage 5 this module is replaced by the best model from
-Stage 4 (e.g. a classifier trained on a reference set of confirmed signals + SHAP values),
-and the app does not need to change.
+The priority scores, factor contributions and explanations below are HARD-CODED by hand.
+The interface is the one the real model will implement:
+
+    predict(signal, stats) -> dict      (raises AIServiceError when the model is unavailable)
+
+In the final stage this module is replaced by the best trained model (e.g. a classifier
+trained on a reference set of confirmed signals + SHAP values), and the app does not change.
+
+To let the UI show every AI state (waiting / result / error), the mock can simulate the
+latency and the failures of a real model service.
 """
 
+import time
+
 BASE_SCORE = 0.30  # average prior probability that a candidate signal is relevant
+MODEL_VERSION = "hard-coded MVP placeholder (v0)"
+
+
+class AIServiceError(Exception):
+    """The AI model could not produce a prediction (service down, timeout, invalid input...)."""
 
 # score in [0, 1]; factors = (feature, contribution to the score), like SHAP values
 HARDCODED_PREDICTIONS = {
@@ -100,9 +112,9 @@ HARDCODED_PREDICTIONS = {
     "metformin__nausea": {
         "score": 0.12,
         "factors": [
-            ("Mostly non-serious reports", -0.12),
-            ("Very common, well known side effect", -0.10),
-            ("Weak disproportionality", -0.06),
+            ("Mostly non-serious reports", -0.08),
+            ("Very common, well known side effect", -0.06),
+            ("Weak disproportionality (PRR < 2)", -0.04),
         ],
         "reason": "Very frequent but expected and mostly non-serious side effect, already in "
                   "the label. Large number of reports reflects the very high exposure, not a "
@@ -139,8 +151,20 @@ def priority_label(score):
     return "Low"
 
 
-def predict(signal, stats):
-    """Returns the (hard-coded) AI prediction for a signal: score, label, factors, explanation."""
+def predict(signal, stats, latency_s=0.0, fail=False):
+    """
+    Returns the (hard-coded) AI prediction for a signal: score, label, factors, explanation.
+
+    signal     - one drug-event pair as saved by fetch_faers.py (counts, monthly reports, cases)
+    stats      - the indicators computed by signal_stats.compute_all() (the model's features)
+    latency_s  - simulated response time of the model service, in seconds
+    fail       - simulate a failure of the model service (raises AIServiceError)
+    """
+    if latency_s:
+        time.sleep(latency_s)
+    if fail:
+        raise AIServiceError("The AI model service did not respond (simulated failure).")
+
     prediction = HARDCODED_PREDICTIONS.get(signal["id"], DEFAULT_PREDICTION)
     trend = stats["trend_12m"]
     trend_text = f"{trend:+.0%}" if trend is not None else "n/a"
@@ -156,5 +180,5 @@ def predict(signal, stats):
         "factors": prediction["factors"],
         "explanation": explanation,
         "recommendations": prediction["recommendations"],
-        "model": "hard-coded MVP placeholder (v0)",
+        "model": MODEL_VERSION,
     }
