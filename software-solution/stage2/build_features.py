@@ -1,0 +1,188 @@
+"""
+Step 2 - the features: FAERS statistics for every pair of the reference set.
+
+For each drug-outcome pair in ../../data/reference_set.csv this script asks openFDA for the
+2x2 table counts (a, b, c, d), the serious and fatal reports and the monthly reports, then computes
+the features the models learn from. Output: ../../data/omop_features.csv (one row per pair).
+
+Matching rules (the same for every pair):
+- drug:    FDA-normalized generic name OR the raw name written by the reporter (medicinalproduct),
+           plus a few aliases for names written differently in OMOP (ALIASES). The raw name is
+           needed for withdrawn drugs (e.g. trovafloxacin), which have no FDA normalization.
+- outcome: at least one of the MedDRA terms in reference_set.OUTCOME_TERMS.
+
+Raw counts are cached in ../../data/omop_counts.json, so the script can be stopped and resumed.
+
+Run:  $env:OPENFDA_API_KEY = "<your key>"   (PowerShell; free key: https://open.fda.gov/apis/authentication/)
+      python build_features.py
+"""
+
+import json
+import math
+import os
+import sys
+import time
+from pathlib import Path
+
+import pandas as pd
+import requests
+
+from evaluate import FEATURES
+from reference_set import OUTCOME_TERMS
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import signal_stats  # noqa: E402  (PRR / chi-square of the classic Evans rule)
+
+API = "https://api.fda.gov/drug/event.json"
+API_KEY = os.environ.get("OPENFDA_API_KEY")
+DATA = Path(__file__).resolve().parents[2] / "data"
+REFERENCE_FILE = DATA / "reference_set.csv"
+CACHE_FILE = DATA / "omop_counts.json"
+OUT_FILE = DATA / "omop_features.csv"
+
+# OMOP names that FAERS writes differently (or ingredients sold inside another product)
+ALIASES = {
+    "chlorazepate": ["clorazepate"],
+    "mefenamate": ["mefenamic acid"],
+    "estrogens, conjugated (usp)": ["conjugated estrogens", "estrogens, conjugated"],
+    "tetrahydrocannabinol": ["dronabinol"],
+    "lithium citrate": ["lithium"],
+    "factor viia": ["coagulation factor viia", "eptacog alfa"],
+    "amylases": ["pancrelipase"],
+    "endopeptidases": ["pancrelipase"],
+}
+
+
+# ---------------------------------------------------------------- openFDA queries
+def drug_query(drug):
+    names = [drug] + ALIASES.get(drug, [])
+    parts = [f'patient.drug.openfda.generic_name:"{n}" OR patient.drug.medicinalproduct:"{n}"' for n in names]
+    return "(" + " OR ".join(parts) + ")"
+
+
+def event_query(outcome):
+    terms = " ".join(f'"{t}"' for t in OUTCOME_TERMS[outcome])   # space-separated terms = OR
+    return f"patient.reaction.reactionmeddrapt.exact:({terms})"
+
+
+def get(params):
+    if API_KEY:
+        params = {**params, "api_key": API_KEY}
+    for attempt in range(5):
+        response = requests.get(API, params=params, timeout=60)
+        if response.status_code == 404:          # openFDA: nothing matches
+            return {"meta": {"results": {"total": 0}}, "results": []}
+        if response.status_code == 429 or response.status_code >= 500:   # rate limit / server hiccup: retry
+            time.sleep(5 * (attempt + 1))
+            continue
+        response.raise_for_status()
+        time.sleep(0.26 if API_KEY else 0.5)     # stay under 240 requests / minute
+        return response.json()
+    raise RuntimeError(f"openFDA request failed: {params}")
+
+
+def total(search=None):
+    params = {"limit": 1} | ({"search": search} if search else {})
+    return get(params)["meta"]["results"]["total"]
+
+
+def monthly_counts(search):
+    months = {}
+    for row in get({"search": search, "count": "receivedate"}).get("results", []):
+        month = f"{row['time'][:4]}-{row['time'][4:6]}"
+        months[month] = months.get(month, 0) + row["count"]
+    return months
+
+
+# ---------------------------------------------------------------- collect raw counts (cached)
+def collect_counts(reference):
+    cache = json.loads(CACHE_FILE.read_text()) if CACHE_FILE.exists() else {}
+    if "N" not in cache:
+        cache["N"] = total()
+    for i, row in enumerate(reference.itertuples(), 1):
+        drug_key, event_key = f"drug:{row.drug}", f"event:{row.outcome}"
+        if drug_key not in cache:
+            cache[drug_key] = total(drug_query(row.drug))
+        if event_key not in cache:
+            cache[event_key] = total(event_query(row.outcome))
+        if row.pair_id not in cache:
+            pair = f"{drug_query(row.drug)} AND {event_query(row.outcome)}"
+            a = total(pair)
+            cache[row.pair_id] = {
+                "a": a,
+                "serious": total(f"{pair} AND serious:1") if a else 0,
+                "deaths": total(f"{pair} AND seriousnessdeath:1") if a else 0,
+                "monthly": monthly_counts(pair) if a else {},
+            }
+        if i % 20 == 0 or i == len(reference):
+            CACHE_FILE.write_text(json.dumps(cache))
+            print(f"  {i}/{len(reference)} pairs")
+    return cache
+
+
+# ---------------------------------------------------------------- features
+def last_month(cache):
+    months = [m for value in cache.values() if isinstance(value, dict) for m in value["monthly"]]
+    return max(months)
+
+
+def trend_12m(monthly, end):
+    """Relative change of the reports in the 12 months before `end` vs the 12 months before that."""
+    end_index = int(end[:4]) * 12 + int(end[5:])
+    index = {m: int(m[:4]) * 12 + int(m[5:]) for m in monthly}
+    recent = sum(n for m, n in monthly.items() if end_index - 12 < index[m] <= end_index)
+    previous = sum(n for m, n in monthly.items() if end_index - 24 < index[m] <= end_index - 12)
+    return (recent - previous) / previous if previous else 0.0
+
+
+def features(row, cache, end):
+    counts = cache[row.pair_id]
+    n_total, n_drug, n_event = cache["N"], cache[f"drug:{row.drug}"], cache[f"event:{row.outcome}"]
+    a = counts["a"]
+    b, c = n_drug - a, n_event - a
+    d = n_total - a - b - c
+
+    # +0.5 on every cell (Haldane correction), for all pairs: many negative pairs have a = 0
+    ac, bc, cc, dc = a + 0.5, b + 0.5, c + 0.5, d + 0.5
+    prr = (ac / (ac + bc)) / (cc / (cc + dc))
+    ror = (ac * dc) / (bc * cc)
+    ror_lo = math.exp(math.log(ror) - 1.96 * math.sqrt(1 / ac + 1 / bc + 1 / cc + 1 / dc))
+    expected = (a + b) * (a + c) / n_total
+    chi2 = signal_stats.chi_square(a, b, c, d) if a else 0.0
+
+    # classic Evans rule, on the uncorrected values (it needs at least 3 cases anyway)
+    evans = a >= 3 and signal_stats.evans_signal(a, signal_stats.prr(a, b, c, d)[0], chi2)
+
+    return {
+        "pair_id": row.pair_id, "drug": row.drug, "outcome": row.outcome, "label": row.label,
+        "a": a, "n_drug": n_drug, "n_event": n_event,
+        "log_a": math.log1p(a),
+        "log_prr": math.log(prr),
+        "log_ror": math.log(ror),
+        "log_ror_lo": math.log(ror_lo),
+        "ic": math.log2((a + 0.5) / (expected + 0.5)),
+        "log_chi2": math.log1p(chi2),
+        "serious_pct": 100 * counts["serious"] / a if a else 0.0,
+        "death_pct": 100 * counts["deaths"] / a if a else 0.0,
+        "trend_12m": trend_12m(counts["monthly"], end),
+        "log_n_drug": math.log1p(n_drug),
+        "prr": prr, "ror": ror,
+        "evans_signal": int(evans),
+    }
+
+
+def main():
+    if not API_KEY:
+        print("No OPENFDA_API_KEY set: limited to 1,000 requests/day, the script will need several days.")
+    reference = pd.read_csv(REFERENCE_FILE)
+    print(f"Collecting FAERS counts for {len(reference)} pairs (cached in {CACHE_FILE.name})...")
+    cache = collect_counts(reference)
+    end = last_month(cache)
+    table = pd.DataFrame([features(row, cache, end) for row in reference.itertuples()])
+    table.to_csv(OUT_FILE, index=False)
+    print(f"Saved {len(table)} pairs x {len(FEATURES)} features to {OUT_FILE} (FAERS data until {end})")
+    print(table.groupby("label")[["a", "prr", "serious_pct", "evans_signal"]].median().to_string())
+
+
+if __name__ == "__main__":
+    main()
