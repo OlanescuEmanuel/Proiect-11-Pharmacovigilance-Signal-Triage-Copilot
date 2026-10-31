@@ -177,6 +177,190 @@ Metodele de bază pentru identificarea semnalelor utilizează scoruri de disprop
 
 Abordările moderne utilizează Machine Learning. De exemplu, rețelele convoluționale pe grafuri (GCN) au fost aplicate cu succes pe baze de date precum FAERS și SIDER obținând un ROC-AUC de 0.87 \cite{zitnik2018}. Pentru preprocesarea limbajului clinic, modele tip Transformer precum BioBERT \cite{lee2020} au atins scoruri F1 de 0.91 pe recunoașterea entităților. Rețelele recurente (BiLSTM) sunt, de asemenea, eficiente pe texte nestructurate din social media, depășind metodele clasice SVM \cite{cocos2017}.
 
+\chapter{Methods}
+\label{chapter:methods}
+
+Problema este formulată ca o \textbf{clasificare binară cu ordonare}: pentru o pereche medicament--reacție adversă descrisă printr-un vector de trăsături $x$ (indicatori statistici calculați din FAERS), modelul estimează probabilitatea $p(x) \in [0,1]$ ca perechea să fie un semnal real. Semnalele sunt apoi ordonate descrescător după $p(x)$ pentru triaj. Toate modelele sunt comparate cu două metode clasice, fără învățare automată, pe exact aceleași date.
+
+\section{Metode clasice (baseline)}
+\label{section:baselines}
+\begin{itemize}
+    \item \textbf{Regula Evans} \cite{evans2001}: perechea este semnal dacă are cel puțin 3 cazuri, PRR $\geq 2$ și $\chi^2 \geq 4$. Este regula folosită în practică pentru detecția semnalelor; răspunde doar da / nu, deci nu poate ordona semnalele.
+    \item \textbf{Ordonarea după ROR}: perechile sunt ordonate după Reporting Odds Ratio, iar decizia este ROR $\geq 2$. Corespunde ordonării ``bazate pe un singur indicator statistic'' cu care se compară ipoteza de inovare din specificații.
+\end{itemize}
+
+\section{Logistic Regression (Emanuel Olănescu)}
+\label{section:logreg}
+Logistic Regression modelează probabilitatea de semnal real ca o funcție sigmoidă de o combinație liniară a trăsăturilor:
+\[
+p(x) = \sigma(w_0 + w^\top x), \qquad \sigma(z) = \frac{1}{1 + e^{-z}}.
+\]
+Ponderile $w$ sunt învățate prin minimizarea funcției de cost \emph{log-loss} plus un termen de regularizare: L2 ($\lambda \sum_i w_i^2$, micșorează toate ponderile) sau L1 ($\lambda \sum_i |w_i|$, anulează ponderile trăsăturilor nefolositoare, deci realizează selecție de trăsături). Intensitatea regularizării este controlată de hiperparametrul $C = 1/\lambda$.
+
+\textbf{Motivația alegerii:} (1) setul de antrenare are doar 120 de exemple, iar un model liniar cu puțini parametri învață stabil și este mai puțin expus supra-învățării; (2) ponderile sunt direct interpretabile, ceea ce corespunde cerinței de explicabilitate a produsului (expertul trebuie să înțeleagă de ce un semnal are un anumit scor); (3) este un punct de referință standard pentru modelele mai complexe ale echipei.
+
+\textbf{Implementare:} Python, \texttt{scikit-learn} \cite{pedregosa2011}: \texttt{StandardScaler} (standardizarea trăsăturilor, învățată doar pe datele de antrenare) urmat de \texttt{LogisticRegression} cu solver-ul \texttt{saga}. Codul se află în \texttt{software-solution/stage2/logistic\_regression.ipynb}.
+
+\section{Random Forest (Herman Yanira)}
+\label{section:randomforest}
+\textcolor{red}{[De completat de Yanira: descrierea algoritmului, motivația alegerii, librăriile folosite.]}
+
+\section{Rețea neurală MLP (Iacob Otniel-Viorel)}
+\label{section:mlp}
+\textcolor{red}{[De completat de Otniel: descrierea algoritmului, motivația alegerii, librăriile folosite.]}
+
+\section{Metrici de evaluare}
+\label{section:metrics}
+Pentru decizia da / nu (prag 0.5): \textbf{precision} (proporția semnalelor reale dintre perechile semnalate), \textbf{recall} (proporția semnalelor reale găsite — metrica cea mai importantă, deoarece ratarea unei reacții adverse reale este eroarea cea mai gravă) și \textbf{F1} (media armonică a celor două). Pentru calitatea ordonării, independent de prag: \textbf{ROC-AUC} (probabilitatea ca un semnal real ales aleatoriu să primească un scor mai mare decât un nesemnal; 0.5 = ordonare aleatorie), \textbf{PR-AUC} (aria de sub curba precision--recall, mai informativă când semnalele sunt rare) și \textbf{Precision@10} (proporția semnalelor reale între primele 10 perechi din listă — ceea ce vede expertul primul).
+
+\chapter{Experiments and results}
+\label{chapter:experiments}
+
+\section{Setul de date}
+\label{section:dataset}
+
+\subsection{Sursele datelor}
+\begin{itemize}
+    \item \textbf{Etichetele} provin din \emph{OMOP reference set} \cite{ryan2013refset}: 399 de perechi medicament--reacție, stabilite de experți pe baza prospectelor și a literaturii medicale ca reacții adverse reale (165 de controale pozitive, eticheta 1) sau ca perechi fără legătură cauzală (234 de controale negative, eticheta 0). Setul acoperă 182 de medicamente și 4 reacții (Tabelul~\ref{tab:omop}) și a fost descărcat automat din depozitul public OHDSI \texttt{MethodEvaluation}.
+    \item \textbf{Trăsăturile} sunt calculate din baza FDA Adverse Event Reporting System (FAERS), interogată prin API-ul public openFDA \cite{openfda} (20\,692\,690 de rapoarte, date până în iunie 2026).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrr}
+\hline
+Reacție (OMOP) & Perechi & Reale (1) & Nereale (0) \\
+\hline
+Afectare hepatică acută & 118 & 81 & 37 \\
+Infarct miocardic acut & 102 & 36 & 66 \\
+Insuficiență renală acută & 88 & 24 & 64 \\
+Sângerare gastro-intestinală superioară & 91 & 24 & 67 \\
+\hline
+Total & 399 & 165 & 234 \\
+\hline
+\end{tabular}
+\caption{Compoziția OMOP reference set.}
+\label{tab:omop}
+\end{table}
+
+\subsection{Modul de colectare}
+Colectarea este automatizată în scripturile din \texttt{software-solution/stage2/} și poate fi reprodusă oricând:
+\begin{enumerate}
+    \item \textbf{Maparea reacțiilor.} FAERS codifică reacțiile prin termeni MedDRA (\emph{Preferred Terms}), mai detaliați decât definițiile OMOP. Fiecare reacție OMOP a fost asociată unei liste de termeni MedDRA verificați în FAERS (de exemplu, afectarea hepatică acută = 8 termeni: \emph{hepatic failure}, \emph{drug-induced liver injury}, \emph{hepatotoxicity} etc.). Termenii nespecifici au fost excluși intenționat (\emph{renal failure}, care poate fi cronică, și \emph{gastrointestinal haemorrhage}, care poate fi inferioară). Un raport conține reacția dacă include cel puțin unul dintre termeni.
+    \item \textbf{Potrivirea medicamentelor.} Un medicament este căutat după denumirea normalizată de FDA \emph{sau} după denumirea scrisă de raportor. A doua variantă este necesară pentru medicamentele retrase de pe piață (de exemplu trovafloxacina), pentru care FDA nu oferă normalizare: fără ea, 25 din cele 182 de medicamente nu erau găsite. Câteva denumiri scrise diferit în OMOP au primit sinonime (de exemplu \emph{chlorazepate} $\rightarrow$ \emph{clorazepate}).
+    \item \textbf{Interogări.} Pentru fiecare pereche s-au obținut din openFDA: numărul de rapoarte cu medicamentul, cu reacția și cu ambele (tabelul de contingență $2 \times 2$), numărul de rapoarte grave și cu deces și distribuția lunară a rapoartelor (aproximativ 1\,800 de interogări).
+\end{enumerate}
+
+\subsection{Trăsăturile}
+Din tabelul de contingență ($a$ = rapoarte cu medicamentul și reacția, $b$, $c$, $d$ celelalte combinații) sunt calculate 10 trăsături: numărul de cazuri ($\log(1+a)$), PRR, ROR și limita inferioară a intervalului de încredere 95\% a ROR (pe scară logaritmică), Information Component (IC) \cite{bate1998}, $\chi^2$ cu corecție Yates ($\log(1+\chi^2)$), procentul de rapoarte grave și cu deces, variația rapoartelor în ultimele 12 luni și numărul de rapoarte ale medicamentului. Deoarece 9 perechi au 0 rapoarte comune, la toate celulele tabelului se adaugă 0.5 (corecția Haldane), uniform pentru toate perechile. Tipul reacției \emph{nu} este folosit ca trăsătură: proporția perechilor reale diferă mult între reacții (69\% pentru afectarea hepatică, 27\% pentru cea renală), iar modelul ar învăța această scurtătură în locul statisticilor.
+
+\subsection{Aspecte etice și legale}
+Ambele surse sunt publice. Datele FAERS sunt anonimizate (nu conțin date de identificare ale pacienților și nici narațiunile cazurilor), deci nu intră sub incidența GDPR; sunt folosite conform termenilor openFDA. OMOP reference set este publicat pentru cercetare metodologică. Rapoartele spontane nu demonstrează cauzalitatea, iar sistemul este un instrument de suport: decizia rămâne la expert.
+
+\subsection{Analiza exploratorie a datelor}
+\label{section:eda}
+\textcolor{red}{[De completat de Yanira: distribuția claselor, distribuția trăsăturilor pe clase, corelații, observații.]}
+
+Observație preliminară: pe toate cele 399 de perechi, mediana PRR este 2.80 pentru perechile reale și 1.21 pentru cele nereale, iar regula Evans găsește doar 93 din cele 165 de semnale reale (recall 0.56, precision 0.65). Procentul de rapoarte grave este aproape 100\% în ambele clase, deoarece raportarea cazurilor grave este obligatorie.
+
+\section{Metodologia experimentală (Etapa 2 — date mici)}
+\label{section:methodology}
+Conform cerinței de \emph{small data}, Etapa 2 folosește un eșantion echilibrat de \textbf{200 de perechi} (100 reale + 100 nereale, cu păstrarea proporțiilor celor 4 reacții), împărțit \textbf{60/20/20} în 120 de perechi de antrenare, 40 de validare și 40 de test, stratificat după etichetă și reacție (seed 42). Toți membrii echipei folosesc aceeași împărțire (\texttt{data/splits.csv}) și aceeași funcție de evaluare (\texttt{evaluate.py}). Hiperparametrii sunt aleși pe setul de validare; setul de test este folosit o singură dată, pentru modelul final. Etapa 3 folosește toate cele 399 de perechi.
+
+\textbf{Întrebările la care răspund experimentele:} (1) învață un model ML să recunoască semnalele reale din statisticile FAERS? (2) depășește metodele clasice (regula Evans, ordonarea după ROR)? (3) ce trăsături contează? (4) unde și de ce greșește?
+
+\section{Rezultate — Logistic Regression}
+\label{section:logregResults}
+
+\subsection{Alegerea hiperparametrilor}
+Au fost încercate 10 combinații: regularizare L1 sau L2 $\times$ $C \in \{0.01, 0.1, 1, 10, 100\}$, fiecare antrenată pe setul de antrenare și evaluată pe validare (Figura~\ref{fig:lrHyper}). Criteriul de alegere a fost ROC-AUC pe validare. Combinația aleasă este \textbf{L1 cu $C = 0.1$} (ROC-AUC validare 0.752). Toate variantele cu $C \geq 0.1$ au rezultate apropiate (0.72--0.75), iar ROC-AUC pe antrenare este aproape egal cu cel pe validare, deci modelul nu supra-învață; pentru L1 cu $C = 0.01$, regularizarea anulează toate ponderile și modelul devine echivalent cu ghicitul (0.5).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/stage2_lr_hyperparameters.png}
+\caption{ROC-AUC în funcție de $C$, pe antrenare și validare, pentru regularizarea L1 și L2.}
+\label{fig:lrHyper}
+\end{figure}
+
+\subsection{Rezultatele pe setul de test}
+Modelul final a fost antrenat pe setul de antrenare și evaluat pe cele 40 de perechi de test (Tabelul~\ref{tab:stage2Results}, Figura~\ref{fig:lrTest}).
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrrrrr}
+\hline
+Metodă & Precision & Recall & F1 & ROC-AUC & PR-AUC & P@10 \\
+\hline
+Regula Evans (baseline) & 0.538 & 0.35 & 0.424 & 0.525 & 0.513 & 0.4 \\
+Ordonare după ROR (baseline) & 0.533 & 0.40 & 0.457 & 0.652 & 0.731 & 0.8 \\
+\textbf{Logistic Regression (L1, $C=0.1$)} & \textbf{0.733} & \textbf{0.55} & \textbf{0.629} & \textbf{0.700} & \textbf{0.752} & 0.7 \\
+Random Forest & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} \\
+MLP & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} \\
+\hline
+\end{tabular}
+\caption{Rezultatele pe setul de test al Etapei 2 (40 de perechi: 20 reale, 20 nereale).}
+\label{tab:stage2Results}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage2_lr_test_results.png}
+\caption{Setul de test: matricea de confuzie a Logistic Regression (stânga) și a regulii Evans (mijloc); curbele ROC ale celor trei metode (dreapta).}
+\label{fig:lrTest}
+\end{figure}
+
+Logistic Regression depășește regula Evans la toate metricile: găsește 11 din 20 de semnale reale (față de 7) cu mai puține alarme false (4 față de 6). Față de ordonarea după ROR are F1, ROC-AUC și PR-AUC mai mari, dar Precision@10 mai mică (7 față de 8 semnale reale în primele 10). Setul de test are doar 40 de perechi — o singură pereche modifică recall-ul cu 0.05 — deci doar diferențele mari sunt concludente; Etapa 3 reia evaluarea pe întregul set.
+
+\subsection{Ce a învățat modelul}
+Regularizarea L1 a păstrat doar două trăsături, ambele cu pondere pozitivă: \textbf{IC} (cât de mult mai des apare perechea decât ar fi de așteptat din întâmplare) și \textbf{$\chi^2$} (cât de sigur nu este o coincidență) (Figura~\ref{fig:lrWeights}). PRR, ROR și limita inferioară a ROR au corelații aproape identice cu eticheta (0.35--0.36) și au fost eliminate ca redundante, iar procentul de cazuri grave, procentul de decese și trendul au corelație practic nulă cu eticheta. Modelul rezultat este ușor de explicat expertului.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\textwidth]{figures/stage2_lr_weights.png}
+\caption{Ponderile Logistic Regression (trăsături standardizate); L1 a anulat 8 din 10 ponderi.}
+\label{fig:lrWeights}
+\end{figure}
+
+\subsection{Exemple de predicții corecte și greșite}
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{4.3cm}p{2.3cm}rrrp{3.8cm}}
+\hline
+Pereche & Rezultat & Cazuri & PRR & Scor & Explicație \\
+\hline
+caspofungin -- afectare hepatică & semnal găsit & 368 & 8.58 & 0.69 & raportat de $\sim$9 ori mai des \\
+disulfiram -- sângerare GI & respins corect & 3 & 0.77 & 0.37 & raportat mai rar decât media \\
+frovatriptan -- infarct & \textbf{semnal ratat} & 2 & 0.30 & 0.33 & reacție reală, prea puține rapoarte \\
+moexipril -- afectare hepatică & \textbf{semnal ratat} & 1 & 0.57 & 0.35 & reacție reală, foarte rară \\
+proclorperazină -- afectare renală & \textbf{alarmă falsă} & 959 & 2.19 & 0.57 & confuzie prin indicație \\
+entecavir -- afectare renală & \textbf{alarmă falsă} & 321 & 2.39 & 0.56 & boala de bază, comedicație \\
+\hline
+\end{tabular}
+\caption{Exemple din setul de test (prag de decizie 0.5).}
+\label{tab:lrExamples}
+\end{table}
+
+Modelul ratează reacțiile reale cu foarte puține rapoarte în FAERS (datele nu conțin suficient semnal) și semnalează asocieri produse de boala pacientului sau de alte medicamente (\emph{confounding}): proclorperazina se administrează pentru vărsături, care pot produce deshidratare și afectare renală, iar pacienții tratați cu entecavir (hepatită B) au frecvent afecțiuni renale și medicație nefrotoxică. Regula Evans greșește la fel pe aceste perechi; este o limită comună metodelor bazate pe disproporționalitate.
+
+\section{Rezultate — Random Forest}
+\label{section:rfResults}
+\textcolor{red}{[De completat de Yanira: hiperparametrii încercați și aleși pe validare, rezultatele pe test, exemple corecte / greșite.]}
+
+\section{Rezultate — MLP}
+\label{section:mlpResults}
+\textcolor{red}{[De completat de Otniel: hiperparametrii încercați și aleși pe validare, rezultatele pe test, exemple corecte / greșite.]}
+
+\section{Limitări}
+\label{section:limitations}
+\begin{itemize}
+    \item Setul de test al Etapei 2 este mic (40 de perechi); diferențele mici dintre metode nu sunt concludente.
+    \item Lista de termeni MedDRA pentru fiecare reacție a fost aleasă de echipă și aproximează definițiile OMOP; OMOP a fost construit pentru dosare medicale electronice, nu pentru rapoarte spontane.
+    \item Rapoartele FAERS nu sunt deduplicate, iar medicamentul poate fi suspect sau doar administrat concomitent.
+    \item Medicamentele \emph{amylases} și \emph{endopeptidases} au fost căutate prin produsul \emph{pancrelipase}, care le conține.
+    \item 11 din cele 37 de medicamente din setul de test apar și în setul de antrenare (cu altă reacție).
+\end{itemize}
+
 \bibliographystyle{plain}
 \bibliography{BibAll}
 
