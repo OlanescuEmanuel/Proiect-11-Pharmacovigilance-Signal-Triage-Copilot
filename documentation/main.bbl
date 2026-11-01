@@ -27,6 +27,20 @@ Jinhyuk Lee, Wonjin Yoon, Sungdong Kim, Donghyeon Kim, Sunkyu Kim, Chan~Ho So,
   biomedical text mining.
 \newblock {\em Bioinformatics}, 36(4):1234--1240, 2020.
 
+\bibitem{pedregosa2011}
+Fabian Pedregosa, Ga{\"e}l Varoquaux, Alexandre Gramfort, Vincent Michel,
+  Bertrand Thirion, Olivier Grisel, Mathieu Blondel, Peter Prettenhofer, Ron
+  Weiss, Vincent Dubourg, et~al.
+\newblock Scikit-learn: Machine learning in {P}ython.
+\newblock {\em Journal of Machine Learning Research}, 12:2825--2830, 2011.
+
+\bibitem{ryan2013refset}
+Patrick~B Ryan, Martijn~J Schuemie, Emily Welebob, Jon Duke, Sean Valentine,
+  and Abraham~G Hartzema.
+\newblock Defining a reference set to support methodological research in drug
+  safety.
+\newblock {\em Drug Safety}, 36(Suppl 1):S33--S47, 2013.
+
 \bibitem{ryan2013}
 Patrick~B Ryan, Martijn~J Schuemie, Emily Welebob, Jon Duke, Sean Valentine,
   and Abraham~G Hartzema.
@@ -34,6 +48,12 @@ Patrick~B Ryan, Martijn~J Schuemie, Emily Welebob, Jon Duke, Sean Valentine,
   data: results from the experiments of the observational medical outcomes
   partnership.
 \newblock {\em Statistics in medicine}, 32(26):4539--4558, 2013.
+
+\bibitem{openfda}
+{U.S. Food and Drug Administration}.
+\newblock openfda drug adverse event api (faers).
+\newblock \url{https://open.fda.gov/apis/drug/event/}.
+\newblock Accesat în octombrie 2026.
 
 \bibitem{zitnik2018}
 Marinka Zitnik, Monica Agrawal, and Jure Leskovec.

@@ -4,6 +4,25 @@
 \contentsline {chapter}{\numberline {2}Scientific Problem}{3}{chapter.2}%
 \contentsline {section}{\numberline {2.1}Problem definition}{3}{section.2.1}%
 \contentsline {chapter}{\numberline {3}State of the art/Related work}{5}{chapter.3}%
-\contentsline {chapter}{\numberline {4}Investigated approach}{6}{chapter.4}%
-\contentsline {section}{\numberline {4.1}Evaluarea modelelor de Machine Learning (Etapa 2 - Small Data)}{6}{section.4.1}%
-\contentsline {subsection}{\numberline {4.1.1}Modelul Random Forest}{6}{subsection.4.1.1}%
+\contentsline {chapter}{\numberline {4}Methods}{6}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Metode clasice (baseline)}{6}{section.4.1}%
+\contentsline {section}{\numberline {4.2}Logistic Regression (Emanuel Olănescu)}{6}{section.4.2}%
+\contentsline {section}{\numberline {4.3}Random Forest (Herman Yanira)}{7}{section.4.3}%
+\contentsline {section}{\numberline {4.4}Rețea neurală MLP (Iacob Otniel-Viorel)}{7}{section.4.4}%
+\contentsline {section}{\numberline {4.5}Metrici de evaluare}{7}{section.4.5}%
+\contentsline {chapter}{\numberline {5}Experiments and results}{8}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Setul de date}{8}{section.5.1}%
+\contentsline {subsection}{\numberline {5.1.1}Sursele datelor}{8}{subsection.5.1.1}%
+\contentsline {subsection}{\numberline {5.1.2}Modul de colectare}{8}{subsection.5.1.2}%
+\contentsline {subsection}{\numberline {5.1.3}Trăsăturile}{9}{subsection.5.1.3}%
+\contentsline {subsection}{\numberline {5.1.4}Aspecte etice și legale}{9}{subsection.5.1.4}%
+\contentsline {subsection}{\numberline {5.1.5}Analiza exploratorie a datelor}{10}{subsection.5.1.5}%
+\contentsline {section}{\numberline {5.2}Metodologia experimentală (Etapa 2 — date mici)}{10}{section.5.2}%
+\contentsline {section}{\numberline {5.3}Rezultate — Logistic Regression}{10}{section.5.3}%
+\contentsline {subsection}{\numberline {5.3.1}Alegerea hiperparametrilor}{10}{subsection.5.3.1}%
+\contentsline {subsection}{\numberline {5.3.2}Rezultatele pe setul de test}{11}{subsection.5.3.2}%
+\contentsline {subsection}{\numberline {5.3.3}Ce a învățat modelul}{11}{subsection.5.3.3}%
+\contentsline {subsection}{\numberline {5.3.4}Exemple de predicții corecte și greșite}{12}{subsection.5.3.4}%
+\contentsline {section}{\numberline {5.4}Rezultate — Random Forest}{13}{section.5.4}%
+\contentsline {section}{\numberline {5.5}Rezultate — MLP}{13}{section.5.5}%
+\contentsline {section}{\numberline {5.6}Limitări}{13}{section.5.6}%

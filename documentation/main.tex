@@ -201,16 +201,11 @@ Ponderile $w$ sunt învățate prin minimizarea funcției de cost \emph{log-loss
 
 \textbf{Implementare:} Python, \texttt{scikit-learn} \cite{pedregosa2011}: \texttt{StandardScaler} (standardizarea trăsăturilor, învățată doar pe datele de antrenare) urmat de \texttt{LogisticRegression} cu solver-ul \texttt{saga}. Codul se află în \texttt{software-solution/stage2/logistic\_regression.ipynb}.
 
-\subsection{Modelul Random Forest (Yanira Herman)}
-Pentru rezolvarea problemei am ales algoritmul Random Forest, deoarece previne overfitting-ul (utilizând metoda \textit{bagging}), este robust la multicoliniaritate (trăsăturile PRR, ROR și IC fiind extrem de corelate) și este foarte eficient pe seturi de date tabulare mici. 
+\section{Random Forest (Herman Yanira)}
+\label{section:randomforest}
+Pentru rezolvarea problemei am ales algoritmul Random Forest, un model de tip ansamblu bazat pe arbori de decizie care utilizează tehnica \textit{bagging} (Bootstrap Aggregating) pentru a reduce varianța și riscul de overfitting. 
 
-În urma testării pe setul de validare, hiperparametrii optimi aleși au fost $max\_depth=2$ și $n\_estimators=100$. Pe setul de test, modelul a obținut rezultate net superioare comparativ cu regula statistică Evans, atingând un ROC-AUC de 0.795 (față de 0.525 al regulii Evans) și un F1-Score de 0.769 (față de 0.424). Numărul de alarme false (FP) a fost 4, iar cel de semnale ratate (FN) a fost limitat la 5.
-
-\textbf{Analiza erorilor:}\\
-Printre exemplele clasificate greșit se numără perechile \textit{entecavir -- acute\_kidney\_injury} și \textit{prochlorperazine -- acute\_kidney\_injury} (ambele evaluate ca \textit{False Positives}, având scoruri de 0.69, respectiv 0.68). 
-
-Analiza a arătat că modelul tinde să genereze alarme false pentru medicamente prescrise în patologii severe. Această eroare apare din cauza fenomenului de \textit{confounding by indication}: scorurile de disproporționalitate cresc artificial din cauza bolii de bază a pacientului, iar algoritmul, bazându-se pe aceste statistici, este indus în eroare neavând contextul clinic complet.
-
+Am ales acest algoritm deoarece este eficient pe seturi mici de date tabulare (~200 exemple), captează relații non-liniare complexe între trăsături și este robust la multicoliniaritate (fenomen identificat în analiza datelor, unde scorurile de disproporționalitate sunt puternic corelate).
 \section{Rețea neurală MLP (Iacob Otniel-Viorel)}
 \label{section:mlp}
 Un MLP (\emph{Multi-Layer Perceptron}) este o rețea neurală cu neuroni organizați pe straturi. Fiecare neuron dintr-un strat ascuns calculează o combinație liniară a intrărilor urmată de o funcție de activare neliniară (ReLU), iar stratul de ieșire produce probabilitatea de semnal real prin funcția sigmoidă:
@@ -273,8 +268,7 @@ Ambele surse sunt publice. Datele FAERS sunt anonimizate (nu conțin date de ide
 
 \subsection{Analiza exploratorie a datelor}
 \label{section:eda}
-\textcolor{red}{[De completat de Yanira: distribuția claselor, distribuția trăsăturilor pe clase, corelații, observații.]}
-
+Analiza exploratorie a setului de date arată că datele sunt perfect echilibrate între cele două clase. Matricea de corelație evidențiază o multicoliniaritate pronunțată între trăsăturile de disproporționalitate: variabilele \texttt{prr}, \texttt{ror} și \texttt{ic} prezintă corelații de peste 0.95, fiind de asemenea puternic corelate cu \texttt{chi2}.
 Observație preliminară: pe toate cele 399 de perechi, mediana PRR este 2.80 pentru perechile reale și 1.21 pentru cele nereale, iar regula Evans găsește doar 93 din cele 165 de semnale reale (recall 0.56, precision 0.65). Procentul de rapoarte grave este aproape 100\% în ambele clase, deoarece raportarea cazurilor grave este obligatorie.
 
 \section{Metodologia experimentală (Etapa 2 — date mici)}
@@ -308,8 +302,8 @@ Metodă & Precision & Recall & F1 & ROC-AUC & PR-AUC & P@10 \\
 Regula Evans (baseline) & 0.538 & 0.35 & 0.424 & 0.525 & 0.513 & 0.4 \\
 Ordonare după ROR (baseline) & 0.533 & 0.40 & 0.457 & 0.652 & 0.731 & 0.8 \\
 \textbf{Logistic Regression (L1, $C=0.1$)} & \textbf{0.733} & \textbf{0.55} & \textbf{0.629} & \textbf{0.700} & \textbf{0.752} & 0.7 \\
-Random Forest & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} \\
-MLP ((8), $\alpha=1$) & 0.588 & 0.50 & 0.541 & 0.655 & 0.731 & 0.8 \\
+Random Forest  & 0.789 & 0.750 & 0.769 & 0.795 & 0.822 & 0.800 \\
+MLP & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} \\
 \hline
 \end{tabular}
 \caption{Rezultatele pe setul de test al Etapei 2 (40 de perechi: 20 reale, 20 nereale).}
@@ -359,8 +353,12 @@ Modelul ratează reacțiile reale cu foarte puține rapoarte în FAERS (datele n
 
 \section{Rezultate — Random Forest}
 \label{section:rfResults}
-\textcolor{red}{[De completat de Yanira: hiperparametrii încercați și aleși pe validare, rezultatele pe test, exemple corecte / greșite.]}
+În urma testării pe setul de validare, hiperparametrii optimi aleși au fost $max\_depth=2$ și $n\_estimators=100$. Pe setul de test, modelul a obținut rezultate net superioare comparativ cu regula statistică Evans, atingând un ROC-AUC de 0.795 (față de 0.525 al regulii Evans) și un F1-Score de 0.769 (față de 0.424). Numărul de alarme false (FP) a fost 4, iar cel de semnale ratate (FN) a fost limitat la 5.
 
+\textbf{Analiza erorilor:}\\
+Printre exemplele clasificate greșit se numără perechile \textit{entecavir -- acute\_kidney\_injury} și \textit{prochlorperazine -- acute\_kidney\_injury} (ambele evaluate ca \textit{False Positives}, având scoruri de 0.69, respectiv 0.68). 
+
+Analiza a arătat că modelul tinde să genereze alarme false pentru medicamente prescrise în patologii severe. Această eroare apare din cauza fenomenului de \textit{confounding by indication}: scorurile de disproporționalitate cresc artificial din cauza bolii de bază a pacientului, iar algoritmul, bazându-se pe aceste statistici, este indus în eroare neavând contextul clinic complet.
 \section{Rezultate — MLP}
 \label{section:mlpResults}
 \subsection{Alegerea hiperparametrilor}
