@@ -420,6 +420,46 @@ Erorile MLP sunt de același tip ca la celelalte modele (Tabelul~\ref{tab:mlpExa
 
 \textbf{Concluzie.} Pe setul mic al Etapei 2, cea mai bună rețea este una mică și puternic regularizată, care depășește regula Evans, dar nu aduce un câștig față de modelul liniar: rețelele neurale au nevoie de mai multe date. Etapa 3 (toate cele 399 de perechi) va arăta dacă diferența se reduce; o medie a mai multor rețele (ansamblu) ar reduce și dependența de inițializare.
 
+\section{Comparația modelelor și concluziile Etapei 2}
+\label{section:stage2Comparison}
+Cele trei modele ale echipei — reprezentând trei familii diferite: model liniar, ansamblu de arbori și rețea neurală — au fost reantrenate cu hiperparametrii aleși de fiecare pe setul de validare și evaluate, împreună cu metodele clasice, pe exact aceleași perechi (scriptul \texttt{software-solution/stage2/compare\_models.py}; Tabelul~\ref{tab:stage2Comparison}, Figura~\ref{fig:stage2Comparison}).
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{4.6cm}rrrrrrr}
+\hline
+Metodă & ROC-AUC val. & Precision & Recall & F1 & ROC-AUC & PR-AUC & P@10 \\
+\hline
+Regula Evans (baseline) & -- & 0.538 & 0.35 & 0.424 & 0.525 & 0.513 & 0.4 \\
+Ordonare după ROR (baseline) & -- & 0.533 & 0.40 & 0.457 & 0.652 & 0.731 & 0.8 \\
+Logistic Regression (L1, $C=0.1$) & 0.752 & 0.733 & 0.55 & 0.629 & 0.700 & 0.752 & 0.7 \\
+Random Forest (\texttt{max\_depth}=2, 100 arbori) & 0.672 & 0.789 & 0.75 & 0.769 & 0.795 & 0.822 & 0.8 \\
+MLP (8 neuroni, $\alpha=1$) & 0.770 & 0.588 & 0.50 & 0.541 & 0.655 & 0.731 & 0.8 \\
+\hline
+\end{tabular}
+\caption{Comparația metodelor în Etapa 2: ROC-AUC pe setul de validare (folosit pentru alegerea hiperparametrilor) și toate metricile pe setul de test (40 de perechi, prag de decizie 0.5).}
+\label{tab:stage2Comparison}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/stage2_comparison_roc.png}
+\caption{Curbele ROC ale celor trei modele și ale metodelor clasice, pe setul de test al Etapei 2.}
+\label{fig:stage2Comparison}
+\end{figure}
+
+\textbf{Concluzii.}
+\begin{enumerate}
+    \item \textbf{Învățarea automată ajută.} Toate cele trei modele depășesc regula Evans la toate metricile pe setul de test: găsesc 10--15 din cele 20 de semnale reale, față de 7, iar ROC-AUC crește de la 0.53 la 0.66--0.80. Răspunsul la întrebările (1) și (2) ale experimentelor este afirmativ.
+    \item \textbf{Pe 40 de perechi nu se poate desemna un model câștigător.} Ordinea modelelor se inversează între validare și test: pe validare MLP (0.770) și Logistic Regression (0.752) sunt înaintea Random Forest (0.672), iar pe test Random Forest (0.795) este primul, urmat de Logistic Regression (0.700) și MLP (0.655). Diferențele sunt de același ordin de mărime ca variația produsă de o singură pereche (0.05 pentru recall) sau de inițializarea aleatorie a rețelei (ROC-AUC între 0.63 și 0.73 pentru seed-uri diferite). Comparația concludentă se face în Etapa 3, pe toate cele 399 de perechi.
+    \item \textbf{Pe date puține câștigă modelele simple.} Toate cele trei căutări de hiperparametri au ales varianta cea mai constrânsă: regularizare L1 puternică (doar 2 trăsături păstrate), arbori de adâncime 2 și o rețea cu un singur strat de 8 neuroni, puternic regularizată. Variantele mai flexibile au supra-învățat.
+    \item \textbf{Informația utilă este disproporționalitatea.} Toate modelele se bazează în principal pe indicatorii de disproporționalitate (IC, $\chi^2$, PRR, ROR), puternic corelați între ei; severitatea și trendul nu aduc informație pe aceste date. Față de simpla ordonare după ROR, câștigul modelelor este clar la F1 și moderat la ordonare.
+    \item \textbf{Erorile comune arată limitele datelor.} 7 din cele 40 de perechi de test sunt greșite de toate cele trei modele: 5 reacții reale cu foarte puține rapoarte sau cu disproporționalitate slabă în FAERS (frovatriptan -- infarct, moexipril -- afectare hepatică, valdecoxib și nabumetonă -- sângerare digestivă, etodolac -- afectare hepatică) și 2 alarme false explicabile prin boala de bază a pacienților (proclorperazină și entecavir -- afectare renală). Aceste erori nu pot fi corectate prin alegerea algoritmului, ci prin trăsături noi: informații despre indicație și medicația concomitentă, pentru \emph{confounding}, și corecții pentru numerele mici de cazuri.
+\end{enumerate}
+
+\textbf{Direcții pentru etapele următoare:} evaluarea pe toate cele 399 de perechi și, eventual, pe setul de referință EU-ADR (Etapa 3); trăsături noi pentru \emph{confounding} și spitalizare, alegerea pragului de decizie pentru un recall mai mare, împărțirea datelor pe medicamente și ansambluri de modele (Etapa 4).
+
 \section{Limitări}
 \label{section:limitations}
 \begin{itemize}
