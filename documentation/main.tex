@@ -177,6 +177,22 @@ Metodele de bază pentru identificarea semnalelor utilizează scoruri de disprop
 
 Abordările moderne utilizează Machine Learning. De exemplu, rețelele convoluționale pe grafuri (GCN) au fost aplicate cu succes pe baze de date precum FAERS și SIDER obținând un ROC-AUC de 0.87 \cite{zitnik2018}. Pentru preprocesarea limbajului clinic, modele tip Transformer precum BioBERT \cite{lee2020} au atins scoruri F1 de 0.91 pe recunoașterea entităților. Rețelele recurente (BiLSTM) sunt, de asemenea, eficiente pe texte nestructurate din social media, depășind metodele clasice SVM \cite{cocos2017}.
 
+\chapter{Investigated approach}
+\label{chapter:proposedApproach}
+
+\section{Evaluarea modelelor de Machine Learning (Etapa 2 - Small Data)}
+În această etapă, am utilizat un set de date redus (aproximativ 200 de perechi medicament-reacție) bazat pe OMOP reference set și date din FAERS. Fiecare membru al echipei a implementat un model distinct pentru a rezolva problema de clasificare și ranking, rezultatele fiind comparate cu baseline-ul statistic (regula Evans).
+
+\subsection{Modelul Random Forest}
+Pentru rezolvarea problemei am ales algoritmul Random Forest, deoarece previne overfitting-ul (utilizând metoda \textit{bagging}), este robust la multicoliniaritate (trăsăturile PRR, ROR și IC fiind extrem de corelate) și este foarte eficient pe seturi de date tabulare mici. 
+
+În urma testării pe setul de validare, hiperparametrii optimi aleși au fost $max\_depth=2$ și $n\_estimators=100$. Pe setul de test, modelul a obținut rezultate net superioare comparativ cu regula statistică Evans, atingând un ROC-AUC de 0.795 (față de 0.525 al regulii Evans) și un F1-Score de 0.769 (față de 0.424). Numărul de alarme false (FP) a fost 4, iar cel de semnale ratate (FN) a fost limitat la 5.
+
+\textbf{Analiza erorilor:}\\
+Printre exemplele clasificate greșit se numără perechile \textit{entecavir -- acute\_kidney\_injury} și \textit{prochlorperazine -- acute\_kidney\_injury} (ambele evaluate ca \textit{False Positives}, având scoruri de 0.69, respectiv 0.68). 
+
+Analiza a arătat că modelul tinde să genereze alarme false pentru medicamente prescrise în patologii severe. Această eroare apare din cauza fenomenului de \textit{confounding by indication}: scorurile de disproporționalitate cresc artificial din cauza bolii de bază a pacientului, iar algoritmul, bazându-se pe aceste statistici, este indus în eroare neavând contextul clinic complet.
+
 \bibliographystyle{plain}
 \bibliography{BibAll}
 
