@@ -207,7 +207,15 @@ Ponderile $w$ sunt învățate prin minimizarea funcției de cost \emph{log-loss
 
 \section{Rețea neurală MLP (Iacob Otniel-Viorel)}
 \label{section:mlp}
-\textcolor{red}{[De completat de Otniel: descrierea algoritmului, motivația alegerii, librăriile folosite.]}
+Un MLP (\emph{Multi-Layer Perceptron}) este o rețea neurală cu neuroni organizați pe straturi. Fiecare neuron dintr-un strat ascuns calculează o combinație liniară a intrărilor urmată de o funcție de activare neliniară (ReLU), iar stratul de ieșire produce probabilitatea de semnal real prin funcția sigmoidă:
+\[
+h = \mathrm{ReLU}(W_1 x + b_1), \qquad p(x) = \sigma(w_2^\top h + b_2), \qquad \mathrm{ReLU}(z) = \max(0, z).
+\]
+Ponderile sunt învățate prin \emph{backpropagation}, minimizând funcția de cost \emph{log-loss} cu optimizatorul Adam, plus un termen de regularizare L2 ($\alpha \sum_i w_i^2$) care penalizează ponderile mari. Logistic Regression este cazul particular fără strat ascuns; stratul ascuns permite rețelei să combine trăsăturile în mod neliniar.
+
+\textbf{Motivația alegerii:} (1) completează comparația echipei cu a treia familie de metode (model liniar, ansamblu de arbori, rețea neurală) și arată dacă neliniaritatea ajută pe aceste date; (2) rețelele neurale stau la baza mai multor metode de detecție a reacțiilor adverse din literatură \cite{bate1998}; (3) pe date mici, o rețea are mulți parametri raportat la numărul de exemple, iar experimentul măsoară cât de mare este riscul de supra-învățare și cum poate fi controlat (rețea mică, regularizare).
+
+\textbf{Implementare:} Python, \texttt{scikit-learn} \cite{pedregosa2011}: \texttt{StandardScaler} (obligatoriu pentru rețele neurale, învățat doar pe datele de antrenare) urmat de \texttt{MLPClassifier} (activare ReLU, optimizator Adam, maximum 2000 de iterații, \texttt{random\_state = 42}). Codul se află în \texttt{software-solution/stage2/mlp.ipynb}.
 
 \section{Metrici de evaluare}
 \label{section:metrics}
@@ -295,7 +303,7 @@ Regula Evans (baseline) & 0.538 & 0.35 & 0.424 & 0.525 & 0.513 & 0.4 \\
 Ordonare după ROR (baseline) & 0.533 & 0.40 & 0.457 & 0.652 & 0.731 & 0.8 \\
 \textbf{Logistic Regression (L1, $C=0.1$)} & \textbf{0.733} & \textbf{0.55} & \textbf{0.629} & \textbf{0.700} & \textbf{0.752} & 0.7 \\
 Random Forest & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} \\
-MLP & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} & \textcolor{red}{?} \\
+MLP ((8), $\alpha=1$) & 0.588 & 0.50 & 0.541 & 0.655 & 0.731 & 0.8 \\
 \hline
 \end{tabular}
 \caption{Rezultatele pe setul de test al Etapei 2 (40 de perechi: 20 reale, 20 nereale).}
@@ -349,7 +357,64 @@ Modelul ratează reacțiile reale cu foarte puține rapoarte în FAERS (datele n
 
 \section{Rezultate — MLP}
 \label{section:mlpResults}
-\textcolor{red}{[De completat de Otniel: hiperparametrii încercați și aleși pe validare, rezultatele pe test, exemple corecte / greșite.]}
+\subsection{Alegerea hiperparametrilor}
+Au fost încercate 20 de combinații: arhitectura straturilor ascunse $\in \{(4), (8), (16), (32), (16, 8)\}$ $\times$ regularizarea $\alpha \in \{0.0001, 0.01, 1, 10\}$, fiecare antrenată pe setul de antrenare și evaluată pe validare (Figura~\ref{fig:mlpHyper}). Criteriul de alegere a fost ROC-AUC pe validare. Combinația aleasă este o rețea \textbf{mică}: un strat ascuns cu \textbf{8 neuroni} și $\boldsymbol{\alpha = 1}$ (97 de parametri, ROC-AUC validare 0.770). Rețelele mari și puțin regularizate supra-învață vizibil: arhitecturile $(32)$ și $(16, 8)$ cu $\alpha \leq 0.01$ ajung la ROC-AUC 0.98--1.00 pe antrenare, dar doar 0.61--0.66 pe validare, având mai mulți parametri (321--385) decât exemple de antrenare (120). Regularizarea puternică ($\alpha = 10$) aduce toate arhitecturile în jurul valorii de 0.73.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage2_mlp_hyperparameters.png}
+\caption{ROC-AUC pe antrenare (stânga) și pe validare (dreapta), în funcție de $\alpha$, pentru fiecare arhitectură a MLP.}
+\label{fig:mlpHyper}
+\end{figure}
+
+\subsection{Rezultatele pe setul de test}
+Modelul final a fost antrenat pe setul de antrenare și evaluat o singură dată pe cele 40 de perechi de test (Tabelul~\ref{tab:stage2Results}, Figura~\ref{fig:mlpTest}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage2_mlp_test_results.png}
+\caption{Setul de test: matricea de confuzie a MLP (stânga) și a regulii Evans (mijloc); curbele ROC ale MLP și ale celor două baseline-uri (dreapta).}
+\label{fig:mlpTest}
+\end{figure}
+
+MLP depășește regula Evans la toate metricile: găsește 10 din 20 de semnale reale (față de 7), cu F1 0.54 față de 0.42 și ROC-AUC 0.66 față de 0.53. Față de ordonarea după ROR are F1 mai mare (0.54 față de 0.46: mai multe semnale găsite cu același număr de alarme false, 7), dar ordonează semnalele practic la fel (ROC-AUC 0.655 față de 0.652, aceeași PR-AUC și Precision@10). Pe acest set de test, MLP este sub Logistic Regression și Random Forest, iar scăderea de la validare (0.77) la test (0.66) este mai mare decât la Logistic Regression.
+
+\textbf{Stabilitate.} Ponderile inițiale ale rețelei sunt aleatorii. Reantrenând aceeași configurație cu 10 valori diferite ale seed-ului (fără a schimba modelul raportat, cu seed 42), ROC-AUC pe test variază între 0.63 și 0.73 (medie 0.67), iar F1 între 0.56 și 0.71. Pe 120 de exemple, rezultatul unei rețele neurale depinde vizibil de inițializare, spre deosebire de Logistic Regression, care are o soluție unică.
+
+\subsection{Ce a învățat modelul}
+Ponderile unei rețele neurale nu pot fi interpretate direct, de aceea a fost folosită \emph{permutation importance}: valorile unei trăsături sunt amestecate aleatoriu și se măsoară scăderea ROC-AUC (pe antrenare + validare, 50 de repetări; Figura~\ref{fig:mlpImportance}). Cele mai importante trăsături sunt tot cele de disproporționalitate (PRR și limita inferioară a ROR), ca la Logistic Regression. Spre deosebire de aceasta, MLP folosește și trăsături cu corelație aproape nulă cu eticheta (numărul de rapoarte ale medicamentului, procentul de decese, trendul), probabil tipare întâmplătoare din cele 120 de exemple, ceea ce explică generalizarea mai slabă. Toate valorile sunt mici (sub 0.05), deoarece trăsăturile de disproporționalitate sunt puternic corelate între ele.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\textwidth]{figures/stage2_mlp_importance.png}
+\caption{Permutation importance pentru MLP: scăderea ROC-AUC când trăsătura este amestecată (medie și deviație standard).}
+\label{fig:mlpImportance}
+\end{figure}
+
+\subsection{Exemple de predicții corecte și greșite}
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{4.3cm}p{2.3cm}rrrp{3.8cm}}
+\hline
+Pereche & Rezultat & Cazuri & PRR & Scor & Explicație \\
+\hline
+lisinopril -- afectare renală & semnal găsit & 14801 & 4.26 & 0.96 & reacție cunoscută a inhibitorilor ECA \\
+lamivudină -- afectare hepatică & semnal găsit & 1670 & 5.11 & 0.91 & raportat de $\sim$5 ori mai des \\
+acetazolamidă -- infarct & respins corect & 48 & 0.79 & 0.14 & raportat mai rar decât media \\
+moexipril -- afectare hepatică & \textbf{semnal ratat} & 1 & 0.57 & 0.04 & reacție reală, un singur raport \\
+etodolac -- afectare hepatică & \textbf{semnal ratat} & 52 & 1.30 & 0.19 & reacție reală, disproporționalitate slabă \\
+proclorperazină -- afectare renală & \textbf{alarmă falsă} & 959 & 2.19 & 0.76 & confuzie prin indicație \\
+tinidazol -- afectare hepatică & \textbf{alarmă falsă} & 8 & 2.55 & 0.60 & PRR mare pe puține cazuri \\
+\hline
+\end{tabular}
+\caption{Exemple MLP din setul de test (prag de decizie 0.5).}
+\label{tab:mlpExamples}
+\end{table}
+
+Erorile MLP sunt de același tip ca la celelalte modele (Tabelul~\ref{tab:mlpExamples}): ratează reacțiile reale cu foarte puține rapoarte sau cu disproporționalitate slabă și semnalează asocieri produse de boala pacientului (\emph{confounding}) sau de numere mici de cazuri. Proclorperazina este alarmă falsă pentru toate cele trei modele, iar regula Evans greșește la fel pe tinidazol: sunt limite ale datelor de raportare, nu ale algoritmului.
+
+\textbf{Concluzie.} Pe setul mic al Etapei 2, cea mai bună rețea este una mică și puternic regularizată, care depășește regula Evans, dar nu aduce un câștig față de modelul liniar: rețelele neurale au nevoie de mai multe date. Etapa 3 (toate cele 399 de perechi) va arăta dacă diferența se reduce; o medie a mai multor rețele (ansamblu) ar reduce și dependența de inițializare.
 
 \section{Limitări}
 \label{section:limitations}
