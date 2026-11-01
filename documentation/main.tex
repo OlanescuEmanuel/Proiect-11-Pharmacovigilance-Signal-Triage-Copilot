@@ -201,9 +201,15 @@ Ponderile $w$ sunt învățate prin minimizarea funcției de cost \emph{log-loss
 
 \textbf{Implementare:} Python, \texttt{scikit-learn} \cite{pedregosa2011}: \texttt{StandardScaler} (standardizarea trăsăturilor, învățată doar pe datele de antrenare) urmat de \texttt{LogisticRegression} cu solver-ul \texttt{saga}. Codul se află în \texttt{software-solution/stage2/logistic\_regression.ipynb}.
 
-\section{Random Forest (Herman Yanira)}
-\label{section:randomforest}
-\textcolor{red}{[De completat de Yanira: descrierea algoritmului, motivația alegerii, librăriile folosite.]}
+\subsection{Modelul Random Forest (Yanira Herman)}
+Pentru rezolvarea problemei am ales algoritmul Random Forest, deoarece previne overfitting-ul (utilizând metoda \textit{bagging}), este robust la multicoliniaritate (trăsăturile PRR, ROR și IC fiind extrem de corelate) și este foarte eficient pe seturi de date tabulare mici. 
+
+În urma testării pe setul de validare, hiperparametrii optimi aleși au fost $max\_depth=2$ și $n\_estimators=100$. Pe setul de test, modelul a obținut rezultate net superioare comparativ cu regula statistică Evans, atingând un ROC-AUC de 0.795 (față de 0.525 al regulii Evans) și un F1-Score de 0.769 (față de 0.424). Numărul de alarme false (FP) a fost 4, iar cel de semnale ratate (FN) a fost limitat la 5.
+
+\textbf{Analiza erorilor:}\\
+Printre exemplele clasificate greșit se numără perechile \textit{entecavir -- acute\_kidney\_injury} și \textit{prochlorperazine -- acute\_kidney\_injury} (ambele evaluate ca \textit{False Positives}, având scoruri de 0.69, respectiv 0.68). 
+
+Analiza a arătat că modelul tinde să genereze alarme false pentru medicamente prescrise în patologii severe. Această eroare apare din cauza fenomenului de \textit{confounding by indication}: scorurile de disproporționalitate cresc artificial din cauza bolii de bază a pacientului, iar algoritmul, bazându-se pe aceste statistici, este indus în eroare neavând contextul clinic complet.
 
 \section{Rețea neurală MLP (Iacob Otniel-Viorel)}
 \label{section:mlp}
