@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 import altair as alt
+import numpy as np
 import pandas as pd
 import streamlit as st
 
@@ -23,7 +24,7 @@ import mock_model
 import signal_stats
 
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "signals_faers.json"
-PAGES = ["1. Data sources", "2. Signal triage", "3. Signal Packet"]
+PAGES = ["1. Data sources", "2. Signal triage", "3. Signal Packet", "4. Model comparison"]
 PRIORITIES = ["High", "Medium", "Low"]
 PRIORITY_RANK = {"High": 0, "Medium": 1, "Low": 2, "Unavailable": 3}
 PRIORITY_COLORS = {"High": "#d64545", "Medium": "#e0a030", "Low": "#4a9a5c", "Unavailable": "#888888"}
@@ -492,4 +493,86 @@ def _age_unit(code):
             "804": "days", "805": "hours"}.get(code, "")
 
 
-{PAGES[0]: page_data_sources, PAGES[1]: page_triage, PAGES[2]: page_packet}[st.session_state.page]()
+# ---------------------------------------------------------------- page 4
+@st.cache_resource(show_spinner="Training the Stage 2 models on the train split…")
+def comparison_results():
+    import model_comparison
+    return model_comparison.run()
+
+
+def page_model_comparison():
+    import model_comparison
+
+    st.header("Model comparison — which Stage 2 model finds real signals best?")
+    st.caption("Each model is retrained with the hyperparameters chosen on the validation split in its "
+               "notebook (`stage2/`), then evaluated on the same **40 test pairs** of the OMOP reference set "
+               "(20 real signals, 20 not). The classic baselines are computed on the same pairs.")
+    metrics, scores, test_pairs = comparison_results()
+    models = list(model_comparison.MODELS)
+
+    best = metrics.loc[models, "roc_auc"].idxmax()
+    gain = metrics.loc[best, "roc_auc"] - metrics.loc[model_comparison.BASELINES, "roc_auc"].max()
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Best model (ROC-AUC)", best.split(" (")[0], f"{gain:+.3f} vs best baseline")
+    c2.metric("Its F1 / recall", f"{metrics.loc[best, 'f1']:.2f} / {metrics.loc[best, 'recall']:.2f}")
+    c3.metric("Real signals in its top 10", f"{int(metrics.loc[best, 'precision@10'] * 10)} / 10")
+
+    st.subheader("1. Metrics on the test set")
+    shown = metrics.rename(columns={"roc_auc": "ROC-AUC", "pr_auc": "PR-AUC", "f1": "F1"})
+    numeric = ["precision", "recall", "F1", "ROC-AUC", "PR-AUC", "precision@10"]
+    st.dataframe(shown.style.format({c: "{:.3f}" for c in numeric}, subset=numeric)
+                 .highlight_max(subset=numeric, color="#2e7d3240"),
+                 use_container_width=True)
+    st.caption("Precision, recall and F1 use the decision *score ≥ 0.5* (Evans: its own yes/no rule; "
+               "ROR: ROR ≥ 2). ROC-AUC, PR-AUC and precision@10 only use the ranking. "
+               "With 40 pairs, one pair more or less changes recall by 0.05 — read small differences with care.")
+
+    long = shown[["F1", "ROC-AUC", "PR-AUC", "precision@10"]].reset_index(names="model").melt(
+        "model", var_name="metric", value_name="value")
+    st.altair_chart(alt.Chart(long).mark_bar().encode(
+        x=alt.X("model:N", title=None, axis=alt.Axis(labels=False, ticks=False)),
+        y=alt.Y("value:Q", scale=alt.Scale(domain=[0, 1])),
+        color=alt.Color("model:N", sort=list(shown.index), legend=alt.Legend(orient="bottom", columns=2)),
+        column=alt.Column("metric:N", title=None),
+        tooltip=["model", "metric", alt.Tooltip("value:Q", format=".3f")],
+    ).properties(width=150, height=220))
+
+    left, right = st.columns(2)
+    with left:
+        st.subheader("2. ROC curves")
+        roc = model_comparison.roc_points(test_pairs["label"], scores)
+        diagonal = alt.Chart(pd.DataFrame({"FPR": [0, 1], "TPR": [0, 1]})).mark_line(
+            strokeDash=[4, 4], color="gray").encode(x="FPR", y="TPR")
+        st.altair_chart(diagonal + alt.Chart(roc).mark_line(interpolate="step-after").encode(
+            x=alt.X("FPR:Q", title="False alarm rate (FPR)"),
+            y=alt.Y("TPR:Q", title="Real signals found (recall)"),
+            color=alt.Color("model:N", sort=list(shown.index), legend=alt.Legend(orient="bottom", columns=1)),
+        ).properties(height=340), use_container_width=True)
+    with right:
+        st.subheader("3. Confusion matrix")
+        chosen = st.selectbox("Model", list(shown.index), index=list(shown.index).index(best))
+        m = metrics.loc[chosen]
+        st.dataframe(pd.DataFrame([[int(m.tp), int(m.fn)], [int(m.fp), int(m.tn)]],
+                                  index=["Real signal (1)", "Not a signal (0)"],
+                                  columns=["Predicted: signal", "Predicted: not"]), use_container_width=True)
+        st.markdown(f"- **{int(m.tp)}** real signals found, **{int(m.fn)}** missed  \n"
+                    f"- **{int(m.fp)}** false alarms, **{int(m.tn)}** correctly rejected")
+
+    st.subheader("4. Predictions per test pair")
+    table = test_pairs[["drug", "outcome", "label", "a", "prr", "ror"]].copy()
+    for name in models:
+        table[name.split(" (")[0]] = scores[name]
+    decided = model_comparison.decision(chosen, test_pairs, scores[chosen])
+    table[f"Result ({chosen.split(' (')[0]})"] = np.select(
+        [(table.label == 1) & (decided == 1), (table.label == 0) & (decided == 0), table.label == 1],
+        ["✅ signal found", "✅ correctly rejected", "❌ signal missed"], "❌ false alarm")
+    only_errors = st.toggle("Show only the mistakes of the selected model", key="only_errors")
+    if only_errors:
+        table = table[table.iloc[:, -1].str.startswith("❌")]
+    st.dataframe(table.round(3), use_container_width=True, hide_index=True)
+    st.caption("`label` = OMOP expert label (1 = real reaction). Model columns = predicted probability "
+               "that the pair is a real signal.")
+
+
+{PAGES[0]: page_data_sources, PAGES[1]: page_triage, PAGES[2]: page_packet,
+ PAGES[3]: page_model_comparison}[st.session_state.page]()
