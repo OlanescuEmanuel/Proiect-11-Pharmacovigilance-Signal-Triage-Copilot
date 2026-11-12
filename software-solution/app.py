@@ -4,9 +4,10 @@ Pharmacovigilance Signal Triage Copilot - walking skeleton (MVP).
 Flow:  1. Data sources  ->  2. Signal triage (prioritized list)  ->  3. Signal Packet (details)
 
 The statistics are computed from real openFDA FAERS data (data/signals_faers.json).
-The AI priority score and explanation are hard-coded for now (see mock_model.py); the app
-already handles every AI state: waiting, result and error (the mock can simulate latency
-and failures, see "Demo controls" in the sidebar).
+The AI priority score comes from a real model (real_model.py): the MIRPR Stage 2 logistic
+regression, trained on the OMOP reference set and running locally. The app handles every AI
+state: waiting, result and error ("Demo controls" in the sidebar can simulate a slow or failing
+service).
 
 Run:  python -m streamlit run app.py
 """
@@ -20,7 +21,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-import mock_model
+import real_model as ai_model
 import signal_stats
 
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "signals_faers.json"
@@ -46,6 +47,7 @@ def title(signal):
 
 data, rows = load_data()
 by_id = {r["signal"]["id"]: r for r in rows}
+END_MONTH = max((m for r in rows for m in r["signal"]["monthly"]), default=None)  # for the 12-month trend
 all_ids = list(by_id)
 
 st.session_state.setdefault("page", PAGES[0])
@@ -60,7 +62,7 @@ overrides = st.session_state.overrides
 
 # ---------------------------------------------------------------- AI calls (waiting / result / error)
 def run_ai(ids, label):
-    """Calls the (mock) model for the given signals and shows the waiting state while it runs."""
+    """Calls the AI model for the given signals and shows the waiting state while it runs."""
     latency = st.session_state.get("latency", 1.0)
     failures = 0
     with st.status(label, expanded=True) as status:
@@ -68,10 +70,11 @@ def run_ai(ids, label):
             r = by_id[sid]
             st.write(f"Scoring {title(r['signal'])} ({i}/{len(ids)})…")
             try:
-                prediction = mock_model.predict(r["signal"], r["stats"], latency_s=latency / len(ids),
-                                                fail=st.session_state.get("simulate_failure", False))
+                prediction = ai_model.predict(r["signal"], r["stats"], latency_s=latency / len(ids),
+                                              fail=st.session_state.get("simulate_failure", False),
+                                              end_month=END_MONTH)
                 ai_results[sid] = {"ok": True, "prediction": prediction, "at": datetime.now()}
-            except mock_model.AIServiceError as error:
+            except ai_model.AIServiceError as error:
                 ai_results[sid] = {"ok": False, "error": str(error), "at": datetime.now()}
                 failures += 1
         if failures:
@@ -112,7 +115,7 @@ with st.sidebar:
     st.radio("Navigation", PAGES, key="page")
     st.divider()
     st.caption(f"Data: openFDA FAERS, fetched {data['fetched_at'][:10]}")
-    st.caption(f"AI model: {mock_model.MODEL_VERSION}")
+    st.caption(f"AI model: {ai_model.MODEL_VERSION}")
     with st.expander("ℹ️ What the AI can and can't do", expanded=False):
         st.markdown(
             "**It can:** rank drug–event pairs by how likely they are to need attention, "
@@ -120,9 +123,9 @@ with st.sidebar:
             "**It can't:** prove that a drug caused a reaction, read case narratives "
             "(not available in public FAERS) or take regulatory decisions.  \n"
             "**You decide:** every score is a suggestion; you can change the priority of any signal.  \n"
-            "**Now:** the model is a hard-coded placeholder; the statistics are real."
+            "**Now:** a logistic regression trained on 120 expert-labelled pairs (OMOP), running locally; it only uses reporting statistics (IC and chi-square)."
         )
-    with st.expander("🧪 Demo controls (mock AI)", expanded=False):
+    with st.expander("🧪 Demo controls (simulate a slow / failing service)", expanded=False):
         st.slider("Simulated AI response time (s)", 0.0, 10.0, 1.0, 0.5, key="latency",
                   help="Increase it to see the waiting state.")
         st.toggle("Simulate AI failure", key="simulate_failure",

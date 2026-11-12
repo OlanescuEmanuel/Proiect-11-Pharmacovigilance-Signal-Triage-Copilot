@@ -1,0 +1,280 @@
+[
+ {
+  "id": "semaglutide__pancreatitis",
+  "source": "app (FAERS)",
+  "expected": {
+   "priority": [
+    "High"
+   ],
+   "is_real_signal": true
+  },
+  "why": "Serious event, fast-growing use (+56% reports in 12 months): needs attention now.",
+  "mock": {
+   "priority": "High",
+   "score": 0.87,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "Fast growth of reports in the last 12 months"
+  },
+  "model": {
+   "priority": "High",
+   "score": 0.689,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "Reported more often than expected (IC = 2.82)"
+  }
+ },
+ {
+  "id": "montelukast__suicidal_ideation",
+  "source": "app (FAERS)",
+  "expected": {
+   "priority": [
+    "High"
+   ],
+   "is_real_signal": true
+  },
+  "why": "Serious neuropsychiatric event in a drug widely used in children (FDA boxed warning, 2020).",
+  "mock": {
+   "priority": "High",
+   "score": 0.91,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "Similarity to confirmed signals (neuropsychiatric)"
+  },
+  "model": {
+   "priority": "High",
+   "score": 0.648,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "Statistical strength of the association (chi-square = 6,518)"
+  }
+ },
+ {
+  "id": "levofloxacin__tendon_rupture",
+  "source": "app (FAERS)",
+  "expected": {
+   "priority": [
+    "High",
+    "Medium"
+   ],
+   "is_real_signal": true
+  },
+  "why": "Very strong, serious and real, but a known class effect already in a boxed warning.",
+  "mock": {
+   "priority": "High",
+   "score": 0.82,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "Very high disproportionality (PRR / ROR)"
+  },
+  "model": {
+   "priority": "High",
+   "score": 0.766,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "Reported more often than expected (IC = 4.40)"
+  }
+ },
+ {
+  "id": "atorvastatin__rhabdomyolysis",
+  "source": "app (FAERS)",
+  "expected": {
+   "priority": [
+    "Medium"
+   ],
+   "is_real_signal": true
+  },
+  "why": "Serious and real, but already known and in the label: monitor, not urgent.",
+  "mock": {
+   "priority": "Medium",
+   "score": 0.68,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "High seriousness and fatality rate"
+  },
+  "model": {
+   "priority": "High",
+   "score": 0.658,
+   "pass": false,
+   "signal_ok": true,
+   "top_factor": "Statistical strength of the association (chi-square = 6,368)"
+  }
+ },
+ {
+  "id": "pioglitazone__bladder_cancer",
+  "source": "app (FAERS)",
+  "expected": {
+   "priority": [
+    "Medium"
+   ],
+   "is_real_signal": true
+  },
+  "why": "Real and already investigated; reports inflated by litigation (stimulated reporting).",
+  "mock": {
+   "priority": "Medium",
+   "score": 0.55,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "Very high disproportionality (PRR / ROR)"
+  },
+  "model": {
+   "priority": "High",
+   "score": 0.859,
+   "pass": false,
+   "signal_ok": true,
+   "top_factor": "Reported more often than expected (IC = 6.09)"
+  }
+ },
+ {
+  "id": "metformin__nausea",
+  "source": "app (FAERS)",
+  "expected": {
+   "priority": [
+    "Low"
+   ],
+   "is_real_signal": true
+  },
+  "why": "Very common, mild and expected effect, in the label: no action needed.",
+  "mock": {
+   "priority": "Low",
+   "score": 0.12,
+   "pass": true,
+   "signal_ok": false,
+   "top_factor": "Mostly non-serious reports"
+  },
+  "model": {
+   "priority": "High",
+   "score": 0.603,
+   "pass": false,
+   "signal_ok": true,
+   "top_factor": "Statistical strength of the association (chi-square = 11,956)"
+  }
+ },
+ {
+  "id": "atorvastatin__headache",
+  "source": "app (FAERS)",
+  "expected": {
+   "priority": [
+    "Low"
+   ],
+   "is_real_signal": false
+  },
+  "why": "Background noise: common in the population, weak disproportionality (PRR 1.4).",
+  "mock": {
+   "priority": "Low",
+   "score": 0.08,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "Weak disproportionality (PRR < 2)"
+  },
+  "model": {
+   "priority": "Medium",
+   "score": 0.54,
+   "pass": false,
+   "signal_ok": false,
+   "top_factor": "Statistical strength of the association (chi-square = 1,060)"
+  }
+ },
+ {
+  "id": "caspofungin__acute_liver_injury",
+  "source": "OMOP test pair (FAERS)",
+  "expected": {
+   "priority": [
+    "High",
+    "Medium"
+   ],
+   "is_real_signal": true
+  },
+  "why": "OMOP positive control; strongly over-reported (PRR 8.6).",
+  "mock": {
+   "priority": "Low",
+   "score": 0.3,
+   "pass": false,
+   "signal_ok": false,
+   "top_factor": "-"
+  },
+  "model": {
+   "priority": "High",
+   "score": 0.686,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "Reported more often than expected (IC = 3.08)"
+  }
+ },
+ {
+  "id": "disulfiram__upper_gi_bleeding",
+  "source": "OMOP test pair (FAERS)",
+  "expected": {
+   "priority": [
+    "Low"
+   ],
+   "is_real_signal": false
+  },
+  "why": "OMOP negative control; only 3 reports, reported less than average.",
+  "mock": {
+   "priority": "Low",
+   "score": 0.3,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "-"
+  },
+  "model": {
+   "priority": "Low",
+   "score": 0.373,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "Reported more often than expected (IC = -0.53)"
+  }
+ },
+ {
+  "id": "frovatriptan__acute_myocardial_infarction",
+  "source": "OMOP test pair (FAERS)",
+  "expected": {
+   "priority": [
+    "High",
+    "Medium"
+   ],
+   "is_real_signal": true
+  },
+  "why": "OMOP positive control (triptans can cause coronary spasm). HARD: only 2 reports in FAERS.",
+  "mock": {
+   "priority": "Low",
+   "score": 0.3,
+   "pass": false,
+   "signal_ok": false,
+   "top_factor": "-"
+  },
+  "model": {
+   "priority": "Low",
+   "score": 0.332,
+   "pass": false,
+   "signal_ok": false,
+   "top_factor": "Reported more often than expected (IC = -1.82)"
+  }
+ },
+ {
+  "id": "prochlorperazine__acute_kidney_injury",
+  "source": "OMOP test pair (FAERS)",
+  "expected": {
+   "priority": [
+    "Low"
+   ],
+   "is_real_signal": false
+  },
+  "why": "OMOP negative control. HARD: PRR 2.2 explained by the disease (vomiting -> dehydration), not the drug.",
+  "mock": {
+   "priority": "Low",
+   "score": 0.3,
+   "pass": true,
+   "signal_ok": true,
+   "top_factor": "-"
+  },
+  "model": {
+   "priority": "Medium",
+   "score": 0.566,
+   "pass": false,
+   "signal_ok": false,
+   "top_factor": "Statistical strength of the association (chi-square = 624)"
+  }
+ }
+]

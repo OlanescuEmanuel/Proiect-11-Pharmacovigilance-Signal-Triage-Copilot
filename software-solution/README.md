@@ -22,7 +22,7 @@ The app opens at http://localhost:8501.
 
 ## AI states
 
-The AI call (`mock_model.predict`) can take time and can fail, like a real model service. The UI shows:
+The AI call (`real_model.predict`, see `../MODEL.md`) can be slow or fail, like any model service. The UI shows:
 
 - **waiting** – a status box "Analyzing … (i/n)" while the model runs;
 - **result** – score, explanation and factors, with the "AI suggestion · may be wrong" badge;
@@ -38,12 +38,14 @@ To demo them: sidebar → *Demo controls (mock AI)* → raise the simulated resp
 | `model_comparison.py` | Retrains the final Stage 2 models (same hyperparameters and seed as the notebooks in `stage2/`) and evaluates them on the test split for page 4 |
 | `fetch_faers.py` | Downloads real data from the openFDA FAERS API into `../data/signals_faers.json` (~50 requests) |
 | `signal_stats.py` | Standard pharmacovigilance statistics: PRR, ROR (+95% CI), IC, χ², Evans criterion, 12-month trend |
-| `mock_model.py` | **Hard-coded** AI prediction (score, factors, explanation), with simulated latency and failures (`AIServiceError`). Same interface as the future real model – it will be replaced in Stage 5 |
+| `real_model.py` | **The AI model used by the app** (PPI Milestone 3): the Stage 2 logistic regression trained on OMOP, running locally; score, priority, exact Shapley factor contributions and explanation. Details in `../MODEL.md` |
+| `mock_model.py` | The **hard-coded** AI of Milestone 2, same interface; kept for comparison in `../evals/` |
 
-## What is real and what is hard-coded (Stage 1)
+## What is real and what is hard-coded
 
 - **Real:** all report counts, statistics, time series, demographics and example cases (openFDA FAERS, fetched on the date shown in the sidebar).
-- **Hard-coded:** the AI priority score, the factor contributions and the explanation text, as required for Stage 1. From Stage 2 on, `mock_model.predict()` will be backed by a trained model.
+- **AI (real model, since PPI Milestone 3):** the priority score, the factor contributions and the explanation text come from `real_model.py`. The recommended next steps are rule-based (by priority).
+- **Mocked:** only the duplicate-reports table on page 1 (deduplication is not implemented yet).
 
 To refresh the data: `python fetch_faers.py` (to monitor other pairs, edit `CANDIDATE_SIGNALS`).
 
