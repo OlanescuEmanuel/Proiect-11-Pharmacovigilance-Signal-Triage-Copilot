@@ -470,6 +470,32 @@ MLP (8 neuroni, $\alpha=1$) & 0.770 & 0.588 & 0.50 & 0.541 & 0.655 & 0.731 & 0.8
     \item 11 din cele 37 de medicamente din setul de test apar și în setul de antrenare (cu altă reacție).
 \end{itemize}
 
+
+\chapter{Etapa 3}
+\label{chapter:stage3}
+
+% Emanuel - setul de date complet și metodologia
+
+\section{Analiza exploratorie a datelor}
+\label{section:stage3_eda}
+Spre deosebire de eșantionul redus din Etapa 2, analiza pe setul complet de date arată un dezechilibru natural al claselor (doar 41\% sunt semnale reale). Distribuția pe cele 4 reacții monitorizate arată că proporția semnalelor confirmate variază considerabil în funcție de afecțiune. Matricea de corelație evidențiază aceeași multicoliniaritate pronunțată (valori > 0.95 între variabilele de disproporționalitate: \texttt{prr}, \texttt{ror}, \texttt{ic}). Distribuția boxplot indică faptul că valorile PRR tind să fie mai ridicate pentru clasa pozitivă, deși există o suprapunere considerabilă între clase. Această multicoliniaritate justifică păstrarea algoritmului Random Forest, care este nativ robust la acest fenomen.
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage3_eda.png}
+\caption{Analiza exploratorie a datelor pentru setul complet (Etapa 3): distribuția claselor, matricea de corelație și distribuția variabilei log\_prr.}
+\label{fig:stage3_eda}
+\end{figure}
+
+\section{Rezultate — Random Forest}
+\label{section:stage3_rf}
+Pe setul complet de date (239 perechi de antrenare), hiperparametrii optimi au devenit mai complecși pentru a acomoda volumul de date: adâncimea maximă a crescut la $max\_depth=3$, folosind un ansamblu de $n\_estimators=200$ arbori.
+
+În această etapă, predicția returnată a fost interpretată strict ca un \textbf{scor de prioritate} (probabilitatea ca perechea să fie o reacție adversă reală), instrument util experților în farmacovigilență pentru triajul rapoartelor. Evaluat comparativ, deși Random Forest a obținut o capacitate excelentă de separare (ROC-AUC de 0.820, superior baseline-ului Evans de 0.748), scorul său F1 pe setul complet a fost depășit de metoda statistică clasică (0.632 față de 0.698 pentru Evans). 
+
+Analizând intervalele de încredere obținute prin metoda bootstrap (ex. F1 Random Forest: [0.47-0.77] vs Evans: [0.56-0.82]), se constată o suprapunere considerabilă, indicând faptul că la această dimensiune a setului de date performanțele celor două metode sunt comparabile statistic. Erorile de tip \textit{False Positives} rămân cauzate frecvent de fenomenul \textit{confounding by indication}, algoritmul având acces exclusiv la disproporționalitatea statistică a raportărilor, fără contextul istoricului clinic.
+
+% secțiunea MLP și SOTA
+
 \bibliographystyle{plain}
 \bibliography{BibAll}
 
