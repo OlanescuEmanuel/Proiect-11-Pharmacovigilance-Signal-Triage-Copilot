@@ -20,6 +20,12 @@ Stage 3 (all 399 pairs), with 95% confidence intervals - in a notebook from soft
     compare_ci({"My model": evaluate_ci(y_test, scores), **baselines_ci("test", "stage3")})
     compare_two(y_test, scores_model_a, scores_model_b)     # do two models really differ?
 
+External test (Stage 3) - the EU-ADR reference set, pairs that are NOT in OMOP (86 pairs, 54 of them
+on 6 outcomes the models never saw). The model is trained on OMOP only, then:
+
+    X_ext, y_ext = load_euadr()                            # or load_euadr(new_outcomes_only=True)
+    compare_ci({"My model": evaluate_ci(y_ext, model.predict_proba(X_ext)[:, 1]), **baselines_euadr_ci()})
+
 Run it directly to see the results of the classic (non-AI) baselines:
 
     python evaluate.py
@@ -61,6 +67,19 @@ def load_stage2(features=FEATURES):
 def load_stage3(features=FEATURES):
     """Stage 3: all 399 pairs of the OMOP reference set (239 / 80 / 80)."""
     return load_stage("stage3", features)
+
+
+def load_euadr_pairs(new_outcomes_only=False):
+    """All columns of the EU-ADR external test pairs (the 7 pairs also in OMOP are left out)."""
+    data = pd.read_csv(DATA / "euadr_features.csv")
+    data = data[data["in_omop"] == 0]
+    return data[data["new_outcome"] == 1] if new_outcomes_only else data
+
+
+def load_euadr(features=FEATURES, new_outcomes_only=False):
+    """X and y of the EU-ADR external test set (never used for training or for choosing hyperparameters)."""
+    data = load_euadr_pairs(new_outcomes_only)
+    return data[features], data["label"]
 
 
 def precision_at_k(y_true, y_score, k):
@@ -145,30 +164,33 @@ def compare_two(y_true, score_a, score_b, metric="roc_auc", n_boot=1000, seed=42
             "clear_difference": bool(low > 0 or high < 0)}
 
 
-def baselines(split="test", stage="stage2"):
+def _baselines(part, metric_fn, **kwargs):
     """
     The classic methods the AI models must beat, on the same pairs:
     - Evans rule: signal if at least 3 cases, PRR >= 2 and chi-square >= 4 (yes/no only);
     - ROR ranking: pairs ordered by ROR alone, signal if ROR >= 2.
     """
-    data = load_split(stage)
-    part = data[data[f"split_{stage}"] == split]
     return {
-        "Evans rule (baseline)": evaluate(part["label"], part["evans_signal"], part["evans_signal"]),
-        "ROR ranking (baseline)": evaluate(part["label"], part["log_ror"], (part["ror"] >= 2).astype(int)),
+        "Evans rule (baseline)": metric_fn(part["label"], part["evans_signal"], part["evans_signal"], **kwargs),
+        "ROR ranking (baseline)": metric_fn(part["label"], part["log_ror"], (part["ror"] >= 2).astype(int), **kwargs),
     }
+
+
+def baselines(split="test", stage="stage2"):
+    """The classic baselines on one split (see _baselines)."""
+    data = load_split(stage)
+    return _baselines(data[data[f"split_{stage}"] == split], evaluate)
 
 
 def baselines_ci(split="test", stage="stage3", n_boot=1000, seed=42):
     """The classic baselines with 95% confidence intervals (see evaluate_ci)."""
     data = load_split(stage)
-    part = data[data[f"split_{stage}"] == split]
-    return {
-        "Evans rule (baseline)": evaluate_ci(part["label"], part["evans_signal"], part["evans_signal"],
-                                             n_boot=n_boot, seed=seed),
-        "ROR ranking (baseline)": evaluate_ci(part["label"], part["log_ror"], (part["ror"] >= 2).astype(int),
-                                              n_boot=n_boot, seed=seed),
-    }
+    return _baselines(data[data[f"split_{stage}"] == split], evaluate_ci, n_boot=n_boot, seed=seed)
+
+
+def baselines_euadr_ci(new_outcomes_only=False, n_boot=1000, seed=42):
+    """The classic baselines on the EU-ADR external test set, with 95% confidence intervals."""
+    return _baselines(load_euadr_pairs(new_outcomes_only), evaluate_ci, n_boot=n_boot, seed=seed)
 
 
 def compare(results):
@@ -188,3 +210,7 @@ if __name__ == "__main__":
         print(compare(baselines(split)).to_string())
     print("\n=== Classic baselines on the Stage 3 test set (95% confidence intervals) ===")
     print(compare_ci(baselines_ci("test", "stage3")).to_string())
+    print("\n=== Classic baselines on the EU-ADR external test (86 pairs not in OMOP) ===")
+    print(compare_ci(baselines_euadr_ci()).to_string())
+    print("\n=== ... only the 54 pairs on outcomes that are not in OMOP ===")
+    print(compare_ci(baselines_euadr_ci(new_outcomes_only=True)).to_string())

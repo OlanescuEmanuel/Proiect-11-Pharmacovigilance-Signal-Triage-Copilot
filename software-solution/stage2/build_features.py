@@ -13,8 +13,12 @@ Matching rules (the same for every pair):
 
 Raw counts are cached in ../../data/omop_counts.json, so the script can be stopped and resumed.
 
+The same pipeline builds the EU-ADR external test set (Stage 3): euadr_reference_set.csv ->
+euadr_counts.json -> euadr_features.csv (run with the argument "euadr").
+
 Run:  $env:OPENFDA_API_KEY = "<your key>"   (PowerShell; free key: https://open.fda.gov/apis/authentication/)
-      python build_features.py
+      python build_features.py           (OMOP)
+      python build_features.py euadr     (EU-ADR)
 """
 
 import json
@@ -40,6 +44,12 @@ REFERENCE_FILE = DATA / "reference_set.csv"
 CACHE_FILE = DATA / "omop_counts.json"
 OUT_FILE = DATA / "omop_features.csv"
 
+# dataset -> (reference pairs, cache of raw counts, output features)
+DATASETS = {
+    "omop": (REFERENCE_FILE, CACHE_FILE, OUT_FILE),
+    "euadr": (DATA / "euadr_reference_set.csv", DATA / "euadr_counts.json", DATA / "euadr_features.csv"),
+}
+
 # OMOP names that FAERS writes differently (or ingredients sold inside another product)
 ALIASES = {
     "chlorazepate": ["clorazepate"],
@@ -50,6 +60,7 @@ ALIASES = {
     "factor viia": ["coagulation factor viia", "eptacog alfa"],
     "amylases": ["pancrelipase"],
     "endopeptidases": ["pancrelipase"],
+    "thyroxine": ["levothyroxine"],          # EU-ADR; written "levothyroxine" in FAERS (~40x more reports)
 }
 
 
@@ -95,8 +106,8 @@ def monthly_counts(search):
 
 
 # ---------------------------------------------------------------- collect raw counts (cached)
-def collect_counts(reference):
-    cache = json.loads(CACHE_FILE.read_text()) if CACHE_FILE.exists() else {}
+def collect_counts(reference, cache_file=CACHE_FILE):
+    cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
     if "N" not in cache:
         cache["N"] = total()
     for i, row in enumerate(reference.itertuples(), 1):
@@ -115,7 +126,7 @@ def collect_counts(reference):
                 "monthly": monthly_counts(pair) if a else {},
             }
         if i % 20 == 0 or i == len(reference):
-            CACHE_FILE.write_text(json.dumps(cache))
+            cache_file.write_text(json.dumps(cache))
             print(f"  {i}/{len(reference)} pairs")
     return cache
 
@@ -153,8 +164,9 @@ def features(row, cache, end):
     # classic Evans rule, on the uncorrected values (it needs at least 3 cases anyway)
     evans = a >= 3 and signal_stats.evans_signal(a, signal_stats.prr(a, b, c, d)[0], chi2)
 
+    extra = {k: getattr(row, k) for k in ("in_omop", "new_outcome") if hasattr(row, k)}   # EU-ADR only
     return {
-        "pair_id": row.pair_id, "drug": row.drug, "outcome": row.outcome, "label": row.label,
+        "pair_id": row.pair_id, "drug": row.drug, "outcome": row.outcome, "label": row.label, **extra,
         "a": a, "n_drug": n_drug, "n_event": n_event,
         "log_a": math.log1p(a),
         "log_prr": math.log(prr),
@@ -171,18 +183,19 @@ def features(row, cache, end):
     }
 
 
-def main():
+def main(dataset="omop"):
+    reference_file, cache_file, out_file = DATASETS[dataset]
     if not API_KEY:
         print("No OPENFDA_API_KEY set: limited to 1,000 requests/day, the script will need several days.")
-    reference = pd.read_csv(REFERENCE_FILE)
-    print(f"Collecting FAERS counts for {len(reference)} pairs (cached in {CACHE_FILE.name})...")
-    cache = collect_counts(reference)
+    reference = pd.read_csv(reference_file)
+    print(f"Collecting FAERS counts for {len(reference)} {dataset} pairs (cached in {cache_file.name})...")
+    cache = collect_counts(reference, cache_file)
     end = last_month(cache)
     table = pd.DataFrame([features(row, cache, end) for row in reference.itertuples()])
-    table.to_csv(OUT_FILE, index=False)
-    print(f"Saved {len(table)} pairs x {len(FEATURES)} features to {OUT_FILE} (FAERS data until {end})")
+    table.to_csv(out_file, index=False)
+    print(f"Saved {len(table)} pairs x {len(FEATURES)} features to {out_file} (FAERS data until {end})")
     print(table.groupby("label")[["a", "prr", "serious_pct", "evans_signal"]].median().to_string())
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else "omop")
