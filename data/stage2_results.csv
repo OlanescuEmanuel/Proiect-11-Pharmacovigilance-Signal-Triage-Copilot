@@ -2,5 +2,5 @@ method,val_roc_auc,precision,recall,f1,roc_auc,pr_auc,precision@10,tp,fp,fn,tn
 "Logistic Regression (L1, C=0.1)",0.752,0.733,0.55,0.629,0.7,0.752,0.7,11.0,4.0,9.0,16.0
 "Random Forest (max_depth=2, 100 arbori)",0.672,0.789,0.75,0.769,0.795,0.822,0.8,15.0,4.0,5.0,16.0
 "MLP (8 neuroni, alpha=1)",0.77,0.588,0.5,0.541,0.655,0.731,0.8,10.0,7.0,10.0,13.0
-Evans rule (baseline),,0.538,0.35,0.424,0.525,0.513,0.4,7.0,6.0,13.0,14.0
+Evans rule (baseline),,0.538,0.35,0.424,0.525,0.513,0.538,7.0,6.0,13.0,14.0
 ROR ranking (baseline),,0.533,0.4,0.457,0.652,0.731,0.8,8.0,7.0,12.0,13.0
