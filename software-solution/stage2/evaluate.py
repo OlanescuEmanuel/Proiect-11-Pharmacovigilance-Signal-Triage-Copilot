@@ -1,15 +1,24 @@
 """
 Step 4 - common data loading and evaluation, used by every model of the team.
 
-In a notebook (from software-solution/stage2/):
+Stage 2 (200 pairs) - in a notebook from software-solution/stage2/:
 
     from evaluate import load_stage2, evaluate, baselines, compare
 
     X_train, y_train, X_val, y_val, X_test, y_test = load_stage2()
     model.fit(X_train, y_train)
     scores = model.predict_proba(X_test)[:, 1]          # probability that the pair is a real signal
-    my_results = evaluate(y_test, scores)
-    compare({"My model": my_results, **baselines("test")})
+    compare({"My model": evaluate(y_test, scores), **baselines("test")})
+
+Stage 3 (all 399 pairs), with 95% confidence intervals - in a notebook from software-solution/stage3/:
+
+    import sys; sys.path.insert(0, "../stage2")
+    from evaluate import load_stage3, evaluate_ci, baselines_ci, compare_ci, compare_two
+
+    X_train, y_train, X_val, y_val, X_test, y_test = load_stage3()
+    ...
+    compare_ci({"My model": evaluate_ci(y_test, scores), **baselines_ci("test", "stage3")})
+    compare_two(y_test, scores_model_a, scores_model_b)     # do two models really differ?
 
 Run it directly to see the results of the classic (non-AI) baselines:
 
@@ -37,17 +46,36 @@ def load_split(stage="stage2"):
     return data.merge(splits, on="pair_id")[lambda d: d[f"split_{stage}"] != "unused"]
 
 
-def load_stage2(features=FEATURES):
+def load_stage(stage, features=FEATURES):
     """X (features) and y (labels: 1 = real signal, 0 = not) for train, validation and test."""
-    data = load_split("stage2")
-    parts = [data[data.split_stage2 == name] for name in ("train", "val", "test")]
+    data = load_split(stage)
+    parts = [data[data[f"split_{stage}"] == name] for name in ("train", "val", "test")]
     return tuple(item for part in parts for item in (part[features], part["label"]))
 
 
+def load_stage2(features=FEATURES):
+    """Stage 2: the balanced sample of 200 pairs (120 / 40 / 40)."""
+    return load_stage("stage2", features)
+
+
+def load_stage3(features=FEATURES):
+    """Stage 3: all 399 pairs of the OMOP reference set (239 / 80 / 80)."""
+    return load_stage("stage3", features)
+
+
 def precision_at_k(y_true, y_score, k):
-    """Share of real signals among the k pairs with the highest score (the top of the triage list)."""
-    top = np.argsort(-np.asarray(y_score), kind="stable")[:k]
-    return float(np.asarray(y_true)[top].mean())
+    """
+    Share of real signals among the k pairs with the highest score (the top of the triage list).
+    Ties at the cut-off are broken at random in expectation: the pairs tied with the k-th score
+    count with the share of real signals among them. Without this, a yes/no method such as the
+    Evans rule (many identical scores) would depend on the order of the rows.
+    """
+    y_true, y_score = np.asarray(y_true, dtype=float), np.asarray(y_score, dtype=float)
+    k = min(k, len(y_score))
+    threshold = np.sort(y_score)[::-1][k - 1]
+    above, tied = y_score > threshold, y_score == threshold
+    from_tied = k - int(above.sum())
+    return float((y_true[above].sum() + from_tied * y_true[tied].mean()) / k)
 
 
 def evaluate(y_true, y_score, y_pred=None, k=10):
@@ -72,6 +100,51 @@ def evaluate(y_true, y_score, y_pred=None, k=10):
     }
 
 
+def _bootstrap_samples(y_true, n_boot, seed):
+    """Indices of n_boot resamples (with replacement) that contain both classes."""
+    rng = np.random.default_rng(seed)
+    n = len(y_true)
+    for _ in range(n_boot):
+        idx = rng.integers(0, n, n)
+        if y_true[idx].min() != y_true[idx].max():      # ROC-AUC needs both real and not-real pairs
+            yield idx
+
+
+def evaluate_ci(y_true, y_score, y_pred=None, k=10, n_boot=1000, seed=42):
+    """
+    Like evaluate(), plus a 95% confidence interval for every metric (bootstrap: the test pairs are
+    resampled with replacement n_boot times and the metric is recomputed each time; the interval is
+    the 2.5th - 97.5th percentile). Returns {metric: (value, low, high)}.
+    """
+    y_true, y_score = np.asarray(y_true), np.asarray(y_score, dtype=float)
+    y_pred = (y_score >= 0.5).astype(int) if y_pred is None else np.asarray(y_pred)
+    point = evaluate(y_true, y_score, y_pred, k)
+    metrics = ["precision", "recall", "f1", "roc_auc", "pr_auc", f"precision@{k}"]
+    samples = {m: [] for m in metrics}
+    for idx in _bootstrap_samples(y_true, n_boot, seed):
+        values = evaluate(y_true[idx], y_score[idx], y_pred[idx], k)
+        for m in metrics:
+            samples[m].append(values[m])
+    return {m: (point[m], *np.percentile(samples[m], [2.5, 97.5])) for m in metrics}
+
+
+def compare_two(y_true, score_a, score_b, metric="roc_auc", n_boot=1000, seed=42):
+    """
+    Do two models really differ? Paired bootstrap: both models are evaluated on the SAME resampled
+    pairs; returns the difference (a - b), its 95% interval and the share of resamples where a is better.
+    If the interval contains 0, the difference is not statistically clear.
+    """
+    y_true = np.asarray(y_true)
+    score_a, score_b = np.asarray(score_a, dtype=float), np.asarray(score_b, dtype=float)
+    diff = evaluate(y_true, score_a)[metric] - evaluate(y_true, score_b)[metric]
+    diffs = [evaluate(y_true[i], score_a[i])[metric] - evaluate(y_true[i], score_b[i])[metric]
+             for i in _bootstrap_samples(y_true, n_boot, seed)]
+    low, high = np.percentile(diffs, [2.5, 97.5])
+    return {"metric": metric, "difference": diff, "ci_low": low, "ci_high": high,
+            "a_better_share": float(np.mean(np.array(diffs) > 0)),
+            "clear_difference": bool(low > 0 or high < 0)}
+
+
 def baselines(split="test", stage="stage2"):
     """
     The classic methods the AI models must beat, on the same pairs:
@@ -86,12 +159,32 @@ def baselines(split="test", stage="stage2"):
     }
 
 
+def baselines_ci(split="test", stage="stage3", n_boot=1000, seed=42):
+    """The classic baselines with 95% confidence intervals (see evaluate_ci)."""
+    data = load_split(stage)
+    part = data[data[f"split_{stage}"] == split]
+    return {
+        "Evans rule (baseline)": evaluate_ci(part["label"], part["evans_signal"], part["evans_signal"],
+                                             n_boot=n_boot, seed=seed),
+        "ROR ranking (baseline)": evaluate_ci(part["label"], part["log_ror"], (part["ror"] >= 2).astype(int),
+                                              n_boot=n_boot, seed=seed),
+    }
+
+
 def compare(results):
     """Table with one row per model, for the notebooks and the report."""
     return pd.DataFrame(results).T.round(3)
+
+
+def compare_ci(results):
+    """Table "value [low-high]" per model and metric, from evaluate_ci results."""
+    return pd.DataFrame({name: {m: f"{v:.3f} [{lo:.2f}-{hi:.2f}]" for m, (v, lo, hi) in metrics.items()}
+                         for name, metrics in results.items()}).T
 
 
 if __name__ == "__main__":
     for split in ("val", "test"):
         print(f"\n=== Classic baselines on the Stage 2 {split} set ===")
         print(compare(baselines(split)).to_string())
+    print("\n=== Classic baselines on the Stage 3 test set (95% confidence intervals) ===")
+    print(compare_ci(baselines_ci("test", "stage3")).to_string())

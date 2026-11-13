@@ -55,7 +55,7 @@ the 10 highest scores), and the confusion matrix (tp, fp, fn, tn).
 
 | | precision | recall | F1 | ROC-AUC | PR-AUC | Precision@10 |
 |---|---|---|---|---|---|---|
-| Evans rule | 0.538 | 0.35 | 0.424 | 0.525 | 0.513 | 0.4 |
+| Evans rule | 0.538 | 0.35 | 0.424 | 0.525 | 0.513 | 0.54 |
 | ROR ranking | 0.533 | 0.40 | 0.457 | 0.652 | 0.731 | 0.8 |
 
 The test set has only 40 pairs: one pair more or less changes recall by 0.05, so differences
