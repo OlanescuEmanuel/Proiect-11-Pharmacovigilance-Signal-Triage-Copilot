@@ -1,0 +1,71 @@
+% Etapa 3 — setul de date complet și metodologia (Emanuel Olănescu)
+% Inclus în main.tex, în capitolul „Etapa 3”, cu \input{stage3_dataset_methodology}
+
+\section{Setul de date complet}
+\label{section:stage3_dataset}
+
+Conform cerinței Etapei 3, este folosit \textbf{întregul set de date} al Etapei 2: toate cele \textbf{399 de perechi} ale OMOP reference set \cite{ryan2013refset} (165 reale, 234 nereale, Tabelul~\ref{tab:omop}), cu aceleași 10 trăsături calculate din FAERS (Secțiunea~\ref{section:dataset}). Spre deosebire de eșantionul echilibrat al Etapei 2, setul păstrează \textbf{proporția naturală} a claselor (41\% perechi reale).
+
+\subsection{Împărțirea datelor}
+Perechile sunt împărțite \textbf{60/20/20} în 239 de perechi de antrenare, 80 de validare și 80 de test (Tabelul~\ref{tab:stage3Split}), stratificat după etichetă și reacție (seed 42). Împărțirea este salvată în coloana \texttt{split\_stage3} a fișierului \texttt{data/splits.csv} (scriptul \texttt{make\_splits.py}); împărțirea Etapei 2 este păstrată neschimbată, astfel încât rezultatele anterioare rămân reproductibile. Toți membrii echipei încarcă datele cu aceeași funcție (\texttt{load\_stage3()} din \texttt{evaluate.py}).
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrr}
+\hline
+Set & Perechi & Reale (1) & Nereale (0) \\
+\hline
+Antrenare & 239 & 99 & 140 \\
+Validare & 80 & 33 & 47 \\
+Test & 80 & 33 & 47 \\
+\hline
+Total & 399 & 165 & 234 \\
+\hline
+\end{tabular}
+\caption{Împărțirea setului complet OMOP în Etapa 3.}
+\label{tab:stage3Split}
+\end{table}
+
+\subsection{Setul de test extern: EU-ADR}
+Pentru a verifica dacă modelele învață reguli generale, și nu particularitățile celor 4 reacții din OMOP, folosim un al doilea set de referință, construit independent de alți experți: \textbf{EU-ADR reference set} \cite{coloma2013}, 93 de perechi (43 reale, 50 nereale) pentru 10 reacții. Patru reacții sunt comune cu OMOP, iar \textbf{6 nu apar deloc în OMOP}: anafilaxie, anemie aplastică, leucopenie / neutropenie, rabdomioliză, sindrom Stevens--Johnson și fibroză valvulară cardiacă. Setul a fost descărcat din același depozit OHDSI, iar trăsăturile au fost calculate cu același cod (\texttt{build\_features.py euadr}); pentru reacțiile noi au fost aleși termeni MedDRA verificați în FAERS, după aceleași reguli (de exemplu, fibroza valvulară nu are un termen MedDRA propriu în FAERS și a fost aproximată prin termenii de boală / insuficiență valvulară).
+
+Cele 7 perechi care apar și în OMOP (cu aceeași etichetă în ambele seturi) sunt excluse, deci \textbf{testul extern are 86 de perechi (36 reale)}, dintre care \textbf{54 (24 reale) pe reacțiile noi} (Tabelul~\ref{tab:euadr}). EU-ADR \textbf{nu este folosit niciodată} pentru antrenare sau pentru alegerea hiperparametrilor.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrc}
+\hline
+Reacție (EU-ADR) & Perechi & Reale (1) & Nouă față de OMOP \\
+\hline
+Afectare hepatică acută & 7 & 2 & \\
+Infarct miocardic acut & 9 & 4 & \\
+Insuficiență renală acută & 8 & 3 & \\
+Sângerare gastro-intestinală superioară & 8 & 3 & \\
+Anafilaxie & 10 & 5 & da \\
+Anemie aplastică & 10 & 5 & da \\
+Leucopenie / neutropenie & 10 & 5 & da \\
+Rabdomioliză & 9 & 4 & da \\
+Sindrom Stevens--Johnson & 10 & 5 & da \\
+Fibroză valvulară cardiacă & 5 & 0 & da \\
+\hline
+Total & 86 & 36 & 54 de perechi noi \\
+\hline
+\end{tabular}
+\caption{Setul de test extern EU-ADR, fără cele 7 perechi comune cu OMOP.}
+\label{tab:euadr}
+\end{table}
+
+\section{Metodologia experimentală (Etapa 3)}
+\label{section:stage3_methodology}
+
+\begin{itemize}
+    \item \textbf{Antrenare, validare, test.} Fiecare model este antrenat pe cele 239 de perechi de antrenare; hiperparametrii și pragul de decizie sunt aleși \textbf{doar pe validare}; setul de test este folosit \textbf{o singură dată}, pentru modelul final. Hiperparametrii sunt aleși din nou față de Etapa 2, deoarece datele s-au schimbat.
+    \item \textbf{Metrici.} Aceleași ca în Etapa 2: precision, recall și F1 (pentru decizia da / nu), ROC-AUC și PR-AUC (calitatea ordonării, independente de prag) și Precision@10 (semnale reale între primele 10 din listă). La Precision@10, perechile cu scoruri egale la limita listei contează cu media etichetelor lor; altfel, o metodă cu răspuns da / nu, cum este regula Evans, ar depinde de ordinea rândurilor.
+    \item \textbf{Intervale de încredere 95\% (bootstrap).} Cu 80 de perechi de test, o singură valoare a unei metrici este nesigură. Perechile de test sunt re-eșantionate cu înlocuire de 1\,000 de ori, iar metrica este recalculată pe fiecare eșantion; intervalul de încredere este dat de percentilele 2.5 și 97.5 \cite{efron1993}. Modelul nu este re-antrenat: se recombină doar perechile de test.
+    \item \textbf{Testul diferenței dintre două metode (bootstrap pereche).} Pentru a decide dacă un model este într-adevăr mai bun decât altul, ambele sunt evaluate pe \emph{aceleași} eșantioane re-eșantionate și se calculează diferența de ROC-AUC. Dacă intervalul de încredere al diferenței nu conține 0, diferența este considerată semnificativă statistic (funcția \texttt{compare\_two}).
+    \item \textbf{Pragul de decizie.} Modelele dau un scor între 0 și 1; o pereche este semnalată dacă scorul depășește un prag. Pragul implicit 0.5 nu este potrivit pentru setul complet (doar 41\% perechi reale, deci scorurile sunt în general mai mici). Pragul este ales pe validare, după F1, dintre valorile 0.20, 0.25, \ldots, 0.70; în farmacovigilență, un semnal ratat este o eroare mai gravă decât o alarmă falsă, pe care expertul o poate respinge.
+    \item \textbf{Baseline-uri.} Aceleași metode clasice ca în Etapa 2: regula Evans și ordonarea după ROR (Secțiunea~\ref{section:baselines}), evaluate pe exact aceleași perechi.
+    \item \textbf{Test extern.} Modelul final, antrenat doar pe OMOP, este evaluat fără nicio modificare pe cele 86 de perechi EU-ADR și, separat, pe cele 54 de perechi cu reacții noi.
+\end{itemize}
+
+\textbf{Întrebările la care răspund experimentele Etapei 3:} (1) depășesc modelele metodele clasice pe setul complet, într-un mod semnificativ statistic? (2) se păstrează alegerea hiperparametrilor din Etapa 2? (3) funcționează modelele pe un set de referință diferit și pe reacții nevăzute la antrenare? (4) ce erori rămân și de ce?
