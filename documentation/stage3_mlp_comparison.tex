@@ -1,0 +1,236 @@
+% Etapa 3 — rezultatele MLP, comparația finală a celor trei modele și comparația cu SOTA (Otniel-Viorel Iacob)
+% Inclus în main.tex, în capitolul „Etapa 3”, cu \input{stage3_mlp_comparison}
+% Notebook-uri: software-solution/stage3/mlp.ipynb și software-solution/stage3/comparison.ipynb
+
+\section{Rezultate — MLP}
+\label{section:stage3_mlp}
+
+\subsection{Hiperparametrii și pragul de decizie}
+A fost reluată grila Etapei 2, fixată înainte de experiment: 5 arhitecturi (un strat ascuns cu 4, 8, 16 sau 32 de neuroni și două straturi cu 16 și 8 neuroni) $\times$ $\alpha \in \{0.0001, 0.01, 1, 10\}$ (regularizare L2), cu activare ReLU, optimizatorul Adam și \texttt{random\_state} = 42. După criteriul ROC-AUC pe validare a fost aleasă rețeaua cu \textbf{un strat ascuns de 32 de neuroni și $\alpha = 0.01$} (385 de parametri; ROC-AUC validare 0.691, antrenare 0.853).
+
+Alegerea este însă aproape o egalitate: toate cele 20 de combinații au ROC-AUC pe validare între 0.660 și 0.691 (Figura~\ref{fig:stage3MlpHyper}), o diferență mult sub incertitudinea unei măsurători pe 80 de perechi. Configurația aleasă diferă de cea din Etapa 2 (8 neuroni, $\alpha = 1$), spre deosebire de Logistic Regression, unde alegerea a rămas aceeași. Supra-învățarea este mult mai mică decât în Etapa 2: atunci rețelele mari ajungeau la ROC-AUC 0.98--1.00 pe antrenare; acum doar rețeaua cu două straturi și $\alpha$ mic mai memorează datele (0.94--0.96 pe antrenare, 0.66 pe validare).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage3_mlp_hyperparameters.png}
+\caption{MLP în Etapa 3: ROC-AUC pe antrenare și pe validare pentru cele 20 de combinații de hiperparametri. Pe validare, toate combinațiile sunt între 0.66 și 0.69.}
+\label{fig:stage3MlpHyper}
+\end{figure}
+
+Pragul de decizie este pragul comun al echipei, \textbf{0.3}. Pe validare, cel mai bun F1 pentru MLP s-ar obține la 0.20 (0.612 față de 0.595), cu 26 de alarme false în loc de 19; diferența este mică și am păstrat pragul comun, pentru o comparație corectă între modele.
+
+\subsection{Rezultatele pe setul de test OMOP}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\hline
+Metodă & Precision & Recall & F1 & ROC-AUC & PR-AUC & P@10 \\
+\hline
+MLP, prag 0.3 & 0.60 {\scriptsize[.46--.76]} & \textbf{0.79} {\scriptsize[.65--.93]} & 0.68 {\scriptsize[.56--.80]} & \textbf{0.80} {\scriptsize[.70--.89]} & 0.70 {\scriptsize[.55--.87]} & 0.70 {\scriptsize[.40--1.0]} \\
+MLP, prag 0.5 & 0.69 {\scriptsize[.52--.86]} & 0.61 {\scriptsize[.43--.76]} & 0.65 {\scriptsize[.49--.77]} & \textbf{0.80} {\scriptsize[.70--.89]} & 0.70 {\scriptsize[.55--.87]} & 0.70 {\scriptsize[.40--1.0]} \\
+Regula Evans & \textbf{0.73} {\scriptsize[.57--.89]} & 0.67 {\scriptsize[.50--.83]} & \textbf{0.70} {\scriptsize[.56--.82]} & 0.75 {\scriptsize[.65--.84]} & 0.63 {\scriptsize[.48--.78]} & \textbf{0.73} {\scriptsize[.57--.89]} \\
+Ordonare după ROR & 0.65 {\scriptsize[.50--.81]} & 0.73 {\scriptsize[.57--.88]} & 0.69 {\scriptsize[.55--.80]} & 0.77 {\scriptsize[.66--.88]} & \textbf{0.71} {\scriptsize[.55--.87]} & 0.70 {\scriptsize[.40--1.0]} \\
+\hline
+\end{tabular}}
+\caption{MLP (32 de neuroni, $\alpha = 0.01$) pe testul OMOP al Etapei 3 (80 de perechi, 33 reale), cu intervale de încredere 95\%.}
+\label{tab:stage3MlpTest}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Ordonarea.} MLP obține ROC-AUC 0.801, peste ordonarea după ROR (0.772) și regula Evans (0.748); la PR-AUC este la nivelul lui ROR (0.698 față de 0.705).
+    \item \textbf{Diferența față de metodele clasice nu este semnificativă statistic.} Testul bootstrap pereche dă, pentru MLP $-$ ROR, $+0.030$ cu intervalul $[-0.038, +0.102]$ (MLP este mai bun în 78\% din re-eșantionări), iar pentru MLP $-$ Evans $+0.053$ cu intervalul $[-0.029, +0.138]$. MLP este deci la nivelul metodelor clasice, posibil puțin peste ele.
+    \item \textbf{La pragul 0.3}, rețeaua găsește 26 din cele 33 de semnale reale, cu 17 alarme false; F1 (0.684) este practic egal cu cel al metodelor clasice (0.686 și 0.698).
+    \item \textbf{Stabilitate.} Aceeași configurație, reantrenată cu 10 valori diferite ale \texttt{random\_state}, dă ROC-AUC pe test între 0.796 și 0.823 (deviație standard 0.009), față de 0.63--0.73 în Etapa 2. Dublarea datelor a eliminat dependența de inițializarea aleatorie; modelul raportat (seed 42, fixat dinainte) este în partea de jos a acestui interval. Variația dată de inițializare este de aproximativ zece ori mai mică decât lățimea intervalului de încredere, deci concluziile sunt limitate de mărimea setului de test, nu de rețea.
+\end{itemize}
+
+\subsection{Testul extern EU-ADR}
+Pe EU-ADR, fără re-antrenare, MLP obține ROC-AUC \textbf{0.812} $[0.71, 0.90]$ pe cele 86 de perechi și \textbf{0.821} $[0.70, 0.93]$ pe cele 54 de perechi cu reacții noi, la fel ca pe testul OMOP: rețeaua generalizează. Nu depășește însă ordonarea după ROR (0.844 pe ambele seturi), ci este puțin sub ea: MLP $-$ ROR $= -0.032$, interval $[-0.085, +0.016]$ pe cele 86 de perechi (MLP este mai bun în doar 9\% din re-eșantionări) și $-0.024$, interval $[-0.090, +0.038]$ pe reacțiile noi. Diferența nu este semnificativă statistic, dar direcția este defavorabilă rețelei: combinațiile neliniare învățate pe 239 de perechi OMOP nu se transferă pe alt set de referință mai bine decât un singur indicator clasic. Precision@10 este 0.90, egală cu cea a ordonării după ROR.
+
+\subsection{Ce a învățat modelul și exemple}
+Ponderile unei rețele nu pot fi citite direct, așa că am folosit \textit{permutation importance} (scăderea ROC-AUC când o trăsătură este amestecată aleatoriu; Figura~\ref{fig:stage3MlpImportance}). Rețeaua se bazează în primul rând pe disproporționalitate (ROR 0.059, $\chi^2$ 0.057, IC 0.049), ca și Logistic Regression, dar folosește și procentul de rapoarte cu deces (0.045), numărul total de rapoarte ale medicamentului (0.027) și trendul (0.022), cărora modelul liniar le-a dat pondere zero sau aproape zero. Nu putem spune dacă acestea sunt reguli reale sau tipare întâmplătoare ale datelor de antrenare; rezultatul de pe EU-ADR sugerează mai degrabă a doua variantă.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{figures/stage3_mlp_importance.png}
+\caption{Importanța trăsăturilor pentru MLP (\textit{permutation importance} pe antrenare + validare, 50 de repetări).}
+\label{fig:stage3MlpImportance}
+\end{figure}
+
+Tabelul~\ref{tab:stage3MlpExamples} prezintă perechile de test pe care modelul a fost cel mai sigur. Erorile sunt de aceleași două tipuri ca la celelalte modele: reacții reale cu disproporționalitate slabă (semnale ratate) și asocieri produse de boala pacientului sau de numere mici (alarme false). Specific rețelei este faptul că este \textbf{mult mai sigură pe greșelile ei}: dă scorul 0.98 pentru ergotamină și lactuloză, unde Logistic Regression dă 0.62 și 0.71. Scorurile MLP sunt împinse spre 0 și 1 și ar trebui calibrate înainte de a fi afișate unui utilizator.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{7.6cm}}
+\hline
+Pereche & Rezultat (scor) & Explicație \\
+\hline
+infliximab $\rightarrow$ afectare hepatică & semnal găsit (0.99) & 4\,824 de rapoarte, PRR 3.0; hepatotoxicitate cunoscută \\
+metotrexat $\rightarrow$ afectare hepatică & semnal găsit (0.99) & 10\,934 de rapoarte, PRR 3.5; reacție bine documentată \\
+metenamină $\rightarrow$ afectare renală & respins corect (0.01) & PRR 1.2, nicio disproporționalitate \\
+ketotifen $\rightarrow$ afectare hepatică & respins corect (0.02) & 22 de rapoarte, raportat mai rar decât media (PRR 0.4) \\
+nortriptilină $\rightarrow$ afectare hepatică & \textbf{semnal ratat} (0.15) & reacție reală, dar rară; în FAERS apare mai rar decât media (PRR 0.71) \\
+niacină $\rightarrow$ afectare hepatică & \textbf{semnal ratat} (0.16) & reacție reală, dar PRR 1.55: disproporționalitate slabă \\
+ergotamină $\rightarrow$ afectare hepatică & \textbf{alarmă falsă} (0.98) & PRR 5.0 pe doar 25 de rapoarte: numere mici; regula Evans greșește la fel \\
+lactuloză $\rightarrow$ afectare hepatică & \textbf{alarmă falsă} (0.98) & PRR 4.3, dar confuzie prin indicație: lactuloza se administrează pacienților cu ciroză \\
+\hline
+\end{tabular}
+\caption{MLP: exemple de perechi din testul OMOP prezise corect și greșit (pragul 0.3), alese după cât de sigur a fost modelul.}
+\label{tab:stage3MlpExamples}
+\end{table}
+
+\section{Comparația finală a celor trei modele}
+\label{section:stage3_comparison}
+
+Cele trei modele, cu hiperparametrii aleși de fiecare autor pe validare, au fost reantrenate identic într-un singur notebook (\texttt{comparison.ipynb}) și evaluate pe exact aceleași perechi, la pragul comun 0.3. Reantrenarea reproduce valorile raportate în secțiunile anterioare (ROC-AUC pe test 0.811, 0.820 și 0.801).
+
+\subsection{Testul OMOP}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\hline
+Metodă & Precision & Recall & F1 & ROC-AUC & PR-AUC & P@10 \\
+\hline
+Logistic Regression & 0.60 {\scriptsize[.46--.74]} & \textbf{0.91} {\scriptsize[.80--1.0]} & \textbf{0.72} {\scriptsize[.60--.83]} & 0.81 {\scriptsize[.71--.91]} & 0.74 {\scriptsize[.58--.89]} & 0.70 {\scriptsize[.40--1.0]} \\
+Random Forest & 0.62 {\scriptsize[.47--.78]} & 0.79 {\scriptsize[.65--.93]} & 0.69 {\scriptsize[.56--.81]} & \textbf{0.82} {\scriptsize[.72--.91]} & \textbf{0.76} {\scriptsize[.62--.90]} & \textbf{0.80} {\scriptsize[.50--1.0]} \\
+MLP & 0.60 {\scriptsize[.46--.76]} & 0.79 {\scriptsize[.65--.93]} & 0.68 {\scriptsize[.56--.80]} & 0.80 {\scriptsize[.70--.89]} & 0.70 {\scriptsize[.55--.87]} & 0.70 {\scriptsize[.40--1.0]} \\
+\hline
+Regula Evans & \textbf{0.73} {\scriptsize[.57--.89]} & 0.67 {\scriptsize[.50--.83]} & 0.70 {\scriptsize[.56--.82]} & 0.75 {\scriptsize[.65--.84]} & 0.63 {\scriptsize[.48--.78]} & 0.73 {\scriptsize[.57--.89]} \\
+Ordonare după ROR & 0.65 {\scriptsize[.50--.81]} & 0.73 {\scriptsize[.57--.88]} & 0.69 {\scriptsize[.55--.80]} & 0.77 {\scriptsize[.66--.88]} & 0.71 {\scriptsize[.55--.87]} & 0.70 {\scriptsize[.40--1.0]} \\
+\hline
+\end{tabular}}
+\caption{Comparația finală pe testul OMOP al Etapei 3 (80 de perechi, 33 reale), cu intervale de încredere 95\% (bootstrap, 1\,000 de re-eșantionări). Precision, recall și F1 sunt la pragul 0.3 pentru modele și la regula proprie pentru metodele clasice (ROR $\geq 2$).}
+\label{tab:stage3FinalOmop}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Ordonarea.} Random Forest (0.820), Logistic Regression (0.811) și MLP (0.801) sunt toate peste ordonarea după ROR (0.772) și regula Evans (0.748). Intervalele de încredere ale celor trei modele se suprapun aproape complet: diferențele dintre ele (0.01--0.02) sunt de aproximativ zece ori mai mici decât lățimea intervalelor.
+    \item \textbf{La pragul 0.3}, Logistic Regression găsește 30 din cele 33 de semnale reale (20 de alarme false) și are cel mai bun F1; Random Forest și MLP găsesc câte 26 (16, respectiv 17 alarme false). Metodele clasice ratează mai multe semnale (11 regula Evans, 9 ROR $\geq 2$), dar au mai puține alarme false, astfel că F1-ul lor este la nivelul Random Forest și MLP.
+    \item \textbf{La același recall} (30 din 33 de semnale găsite), listele celor trei modele conțin între 19 și 24 de alarme false, față de 34 pentru ordonarea după ROR: avantajul modelelor este în zona de mijloc a listei.
+\end{itemize}
+
+\subsection{Diferă modelele între ele?}
+Tabelul~\ref{tab:stage3Paired} prezintă testul bootstrap pereche pentru diferența de ROC-AUC, pe cele trei seturi de test.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lccc}
+\hline
+Diferență de ROC-AUC & Test OMOP (80) & EU-ADR (86) & EU-ADR, reacții noi (54) \\
+\hline
+LR $-$ RF & $-0.009$ {\scriptsize[$-.053$, $+.035$]} & $-0.016$ {\scriptsize[$-.081$, $+.031$]} & $-0.001$ {\scriptsize[$-.041$, $+.036$]} \\
+LR $-$ MLP & $+0.010$ {\scriptsize[$-.051$, $+.070$]} & $+0.031$ {\scriptsize[$-.002$, $+.072$]} & $+0.029$ {\scriptsize[$-.022$, $+.081$]} \\
+RF $-$ MLP & $+0.019$ {\scriptsize[$-.025$, $+.066$]} & $+0.047$ {\scriptsize[$-.008$, $+.115$]} & $+0.031$ {\scriptsize[$-.019$, $+.089$]} \\
+\hline
+LR $-$ ROR & $+0.039$ {\scriptsize[$-.006$, $+.093$]} & $-0.001$ {\scriptsize[$-.036$, $+.033$]} & $+0.006$ {\scriptsize[$-.045$, $+.052$]} \\
+RF $-$ ROR & $\mathbf{+0.048}$ {\scriptsize[$+.003$, $+.101$]} & $+0.014$ {\scriptsize[$-.047$, $+.081$]} & $+0.007$ {\scriptsize[$-.045$, $+.062$]} \\
+MLP $-$ ROR & $+0.030$ {\scriptsize[$-.038$, $+.102$]} & $-0.032$ {\scriptsize[$-.085$, $+.016$]} & $-0.024$ {\scriptsize[$-.090$, $+.038$]} \\
+\hline
+\end{tabular}
+\caption{Testul bootstrap pereche (\texttt{compare\_two}): diferența de ROC-AUC și intervalul ei de încredere 95\%. Diferența este semnificativă statistic doar dacă intervalul nu conține 0 (valoarea îngroșată).}
+\label{tab:stage3Paired}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Cele trei modele nu diferă între ele.} Pe testul OMOP, toate intervalele conțin 0 și sunt aproape centrate pe 0. Ordinea Random Forest $>$ Logistic Regression $>$ MLP din Tabelul~\ref{tab:stage3FinalOmop} nu este deci un rezultat, ci o particularitate a acestui set de test.
+    \item \textbf{Față de ordonarea după ROR}, singura diferență semnificativă este a Random Forest pe OMOP, și aceea la limită; Logistic Regression este aproape de prag, iar MLP mai departe.
+    \item \textbf{Modelele ordonează perechile aproape la fel:} corelația Spearman între scorurile lor pe test este 0.90--0.91. Trei familii diferite de algoritmi (model liniar, ansamblu de arbori, rețea neurală) au învățat practic aceeași regulă din aceleași 10 trăsături.
+    \item Un test pe 80 de perechi poate detecta doar diferențe de aproximativ 0.05--0.10 la ROC-AUC; pentru diferențe mai mici ar fi nevoie de un set de test de câteva ori mai mare.
+\end{itemize}
+
+\subsection{Testul extern EU-ADR}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\hline
+Perechi & Metodă & ROC-AUC & PR-AUC & P@10 & F1 \\
+\hline
+Toate (86, 36 reale) & Logistic Regression & 0.843 {\scriptsize[.75--.92]} & \textbf{0.823} {\scriptsize[.70--.91]} & \textbf{1.00} {\scriptsize[.70--1.0]} & 0.68 {\scriptsize[.57--.78]} \\
+ & Random Forest & \textbf{0.858} {\scriptsize[.77--.93]} & 0.749 {\scriptsize[.60--.91]} & 0.70 {\scriptsize[.50--1.0]} & \textbf{0.79} {\scriptsize[.68--.87]} \\
+ & MLP & 0.812 {\scriptsize[.71--.90]} & 0.777 {\scriptsize[.63--.89]} & 0.90 {\scriptsize[.70--1.0]} & 0.72 {\scriptsize[.60--.82]} \\
+ & Regula Evans & 0.789 {\scriptsize[.70--.87]} & 0.666 {\scriptsize[.52--.79]} & 0.74 {\scriptsize[.59--.87]} & 0.76 {\scriptsize[.63--.85]} \\
+ & Ordonare după ROR & 0.844 {\scriptsize[.76--.92]} & 0.800 {\scriptsize[.67--.91]} & 0.90 {\scriptsize[.60--1.0]} & 0.76 {\scriptsize[.63--.85]} \\
+\hline
+Reacții noi (54, 24 reale) & Logistic Regression & 0.850 {\scriptsize[.73--.94]} & \textbf{0.840} {\scriptsize[.70--.94]} & \textbf{0.90} {\scriptsize[.70--1.0]} & 0.73 {\scriptsize[.59--.84]} \\
+ & Random Forest & \textbf{0.851} {\scriptsize[.74--.94]} & 0.795 {\scriptsize[.63--.95]} & \textbf{0.90} {\scriptsize[.70--1.0]} & \textbf{0.78} {\scriptsize[.65--.88]} \\
+ & MLP & 0.821 {\scriptsize[.70--.93]} & 0.772 {\scriptsize[.60--.93]} & \textbf{0.90} {\scriptsize[.60--1.0]} & 0.73 {\scriptsize[.57--.85]} \\
+ & Regula Evans & 0.771 {\scriptsize[.64--.89]} & 0.677 {\scriptsize[.50--.85]} & 0.77 {\scriptsize[.58--.94]} & 0.74 {\scriptsize[.56--.87]} \\
+ & Ordonare după ROR & 0.844 {\scriptsize[.73--.93]} & 0.822 {\scriptsize[.67--.93]} & \textbf{0.90} {\scriptsize[.60--1.0]} & 0.74 {\scriptsize[.56--.87]} \\
+\hline
+\end{tabular}}
+\caption{Comparația finală pe testul extern EU-ADR, cu intervale de încredere 95\%. Modelele sunt antrenate doar pe OMOP; F1 este la pragul 0.3 pentru modele și la regula proprie pentru metodele clasice.}
+\label{tab:stage3FinalEuadr}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Toate cele trei modele generalizează:} ROC-AUC 0.81--0.86 pe cele 86 de perechi și 0.82--0.85 pe reacțiile nevăzute la antrenare, cel puțin la fel de bine ca pe testul OMOP.
+    \item \textbf{Pe EU-ADR, niciun model nu depășește ordonarea după ROR} (0.844): Random Forest și Logistic Regression sunt la nivelul ei, iar MLP puțin sub (Tabelul~\ref{tab:stage3Paired}). EU-ADR este un set mai ușor, pe care un singur indicator de disproporționalitate este suficient. Regula Evans, care răspunde doar da sau nu, este în schimb depășită semnificativ de Random Forest ($+0.069$, interval $[+0.006, +0.134]$) și de ordonarea după ROR ($+0.055$, interval $[+0.006, +0.110]$).
+    \item \textbf{MLP este cel mai slab dintre modele pe EU-ADR:} diferențele față de Logistic Regression ($+0.031$) și Random Forest ($+0.047$) sunt la limita semnificației (modelul mai simplu este mai bun în 96\%, respectiv 94\% din re-eșantionări), fără să o atingă.
+    \item La vârful listei, Logistic Regression este cel mai bun (PR-AUC 0.823; primele 10 perechi sunt toate semnale reale), iar la pragul 0.3 cel mai bun F1 îl are Random Forest. Niciun model nu este cel mai bun la toate metricile (Figura~\ref{fig:stage3Comparison}).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage3_comparison_auc.png}
+\includegraphics[width=\textwidth]{figures/stage3_comparison_roc.png}
+\caption{Comparația finală. Sus: ROC-AUC cu interval de încredere 95\% pe cele trei seturi de test. Jos: curbele ROC pe testul OMOP și pe testul extern EU-ADR.}
+\label{fig:stage3Comparison}
+\end{figure}
+
+\section{Comparația cu SOTA}
+\label{section:stage3_sota}
+
+Tabelul~\ref{tab:stage3Sota} prezintă rezultate din literatură, cu cifrele luate direct din articole. Doar Harpaz et al. \cite{harpaz2013} folosesc aceleași date (FAERS) și același set de referință (OMOP) ca noi; celelalte două lucrări sunt incluse pentru că folosesc aceeași idee (un model care combină mai mulți indicatori), dar pe alte date, deci cifrele lor nu sunt direct comparabile cu ale noastre.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{5.6cm}}
+\hline
+Lucrare & Date & Set de referință & Metode și ROC-AUC raportat \\
+\hline
+Harpaz et al., 2013 \cite{harpaz2013} & FDA AERS, 1968--2011, 4.78 milioane de rapoarte & \textbf{OMOP}, 394 din cele 398 de perechi & PRR \textbf{0.71}; MGPS (EB05) \textbf{0.79} (0.76 fără stratificare, la nivelul PRR05 și ROR05); regresie logistică pe rapoarte individuale (LR05) \textbf{0.83}; infarct miocardic: 0.58--0.67 \\
+Caster et al., 2014 (vigiRank) \cite{caster2014} & VigiBase (OMS), până în 2004 & 264 de semnale EMA și 5\,280 de controale negative & regresie logistică lasso cu 5 variabile: \textbf{0.775}; IC$_{025}$ 0.736; numărul de rapoarte 0.707 \\
+Dauner et al., 2023 \cite{dauner2023} & FAERS, 2017--2020 & set propriu, 155 de perechi, 9 reacții & LR, Random Forest, gradient boosting, SVM: \textbf{0.54--0.66}; MGPS 0.52; PRR 0.46 \\
+\hline
+Etapa 3 (acest raport) & FAERS, până în 2026 & \textbf{OMOP}, 80 de perechi de test & LR 0.811, Random Forest 0.820, MLP 0.801; ROR 0.772; regula Evans 0.748 \\
+ & & \textbf{OMOP}, toate cele 399 & PRR 0.745; ROR 0.745; limita inferioară a ROR 0.752; infarct miocardic: 0.71 \\
+\hline
+\end{tabular}
+\caption{Comparația cu rezultate din literatură. Cifrele celorlalte lucrări sunt cele raportate în articole.}
+\label{tab:stage3Sota}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Metodele clasice reproduc rezultatul publicat.} Harpaz et al. evaluează pe toate perechile OMOP, pentru că metodele lor nu se antrenează pe etichete. Pe aceeași bază (toate cele 399 de perechi), PRR și ROR calculate de noi au ROC-AUC 0.745, iar limita inferioară a ROR 0.752, față de 0.71 pentru PRR și aproximativ 0.76 pentru PRR05 și ROR05 în articol, deși datele noastre conțin 15 ani de rapoarte în plus.
+    \item \textbf{Aceeași ierarhie a reacțiilor.} Și la noi, metodele clasice separă cel mai bine sângerarea gastro-intestinală și insuficiența renală (0.86) și cel mai slab infarctul miocardic (0.71), exact concluzia din \cite{harpaz2013}: reacțiile cu frecvență de bază mare sunt greu de detectat din rapoarte spontane.
+    \item \textbf{Modelele noastre} (0.80--0.82) se situează între MGPS (0.79) și cel mai bun algoritm din articol (0.83). \textbf{Nu putem afirma că egalăm sau depășim SOTA:} testul nostru are doar 80 de perechi, cu intervale de aproximativ $[0.70, 0.91]$, și este puțin mai ușor decât setul complet (ROR are 0.772 pe test, față de 0.745 pe toate perechile).
+    \item \textbf{Comparația corectă este câștigul față de disproporționalitate.} Modelele noastre aduc $+0.03$ până la $+0.05$ față de ROR; în \cite{harpaz2013}, regresia logistică aduce aproximativ $+0.07$ față de ROR05, iar în \cite{caster2014}, vigiRank aduce $+0.04$ față de IC$_{025}$. Ordinul de mărime este același: combinarea mai multor indicatori îmbunătățește modest ordonarea.
+    \item \textbf{Ce au metodele mai bune și noi nu.} Regresia logistică din \cite{harpaz2013} lucrează pe rapoartele individuale și corectează efectul medicamentelor concomitente (\textit{confounding}), iar vigiRank folosește calitatea și conținutul rapoartelor (rapoarte informative, descriere narativă, răspândire geografică). Modelele noastre văd doar statistici agregate pe pereche, iar greșelile lor tipice (lactuloza, fu\-ro\-se\-mi\-dul) sunt exact cazuri de \textit{con\-found\-ing}.
+    \item Rezultatele din \cite{dauner2023} arată că performanța modestă a modelelor de învățare automată pe FAERS este regula, nu excepția.
+\end{itemize}
+
+\section{Concluziile Etapei 3}
+\label{section:stage3_conclusions}
+
+\begin{enumerate}
+    \item \textbf{Cele trei modele sunt echivalente statistic.} Pe testul OMOP diferă cu cel mult 0.02 la ROC-AUC, niciun test pereche între ele nu arată o diferență semnificativă și ordonează perechile aproape identic.
+    \item \textbf{Față de metodele clasice, câștigul este mic și doar parțial demonstrat.} Pe OMOP, toate trei sunt peste ordonarea după ROR ($+0.03$ până la $+0.05$), dar numai Random Forest semnificativ statistic, și la limită. Pe EU-ADR, modelele sunt la nivelul ordonării după ROR. Concluzia corectă este că modelele sunt \emph{cel puțin la fel de bune} ca disproporționalitatea clasică, nu clar mai bune.
+    \item \textbf{Toate generalizează} la reacții pe care nu le-au văzut (ROC-AUC 0.82--0.85), deci învață reguli generale ale disproporționalității.
+    \item \textbf{Complexitatea nu ajută.} Modelul cel mai simplu (Logistic Regression, cu 3 trăsături) este la nivelul celui mai complex (MLP, cu 385 de parametri). Limita este informația din cele 10 trăsături, toate derivate din aceleași numărători de rapoarte, nu algoritmul.
+    \item \textbf{Pentru aplicație} recomandăm Logistic Regression: aceeași calitate a ordonării, cel mai bun recall la pragul 0.3 pe OMOP, alegere stabilă a hiperparametrilor între etape și un scor explicabil prin trei ponderi. Random Forest este alternativa cu cel mai bun ROC-AUC. MLP nu aduce nimic în plus, iar scorurile lui sunt prea extreme.
+    \item \textbf{Etapa 4:} trăsături noi pentru \textit{confounding} (indicație, medicamente concomitente, vârstă), direcție susținută și de literatură, și o evaluare pe mai multe perechi (de exemplu validare încrucișată pe toate cele 399), pentru a putea demonstra diferențe mai mici de 0.05.
+\end{enumerate}

@@ -46,6 +46,18 @@ between two models on the same resampled pairs; if its interval contains 0, the 
 | Evans rule | 0.748 [0.65–0.84] | 0.789 [0.70–0.87] | 0.771 [0.64–0.89] |
 | ROR ranking | 0.772 [0.66–0.88] | 0.844 [0.76–0.92] | 0.844 [0.73–0.93] |
 
+## Final results (`comparison.ipynb`)
+
+| ROC-AUC [95% CI] | OMOP test (80) | EU-ADR (86) | EU-ADR, new outcomes (54) |
+|---|---|---|---|
+| Logistic Regression (L1, C=0.1) | 0.811 [0.71–0.91] | 0.843 [0.75–0.92] | 0.850 [0.73–0.94] |
+| Random Forest (200 trees, depth 3) | 0.820 [0.72–0.91] | 0.858 [0.77–0.93] | 0.851 [0.74–0.94] |
+| MLP ((32,), alpha=0.01) | 0.801 [0.70–0.89] | 0.812 [0.71–0.90] | 0.821 [0.70–0.93] |
+
+Paired bootstrap (`compare_two`): no clear difference between the three models on any test set; only
+Random Forest is clearly above the ROR ranking on the OMOP test (+0.048 [0.003, 0.101]); on EU-ADR the models
+are at the level of the ROR ranking.
+
 ## Notebooks
 
 | Notebook | Author |
@@ -53,3 +65,4 @@ between two models on the same resampled pairs; if its interval contains 0, the 
 | `logistic_regression.ipynb` | Emanuel Olănescu |
 | `random_forest.ipynb` (+ EDA) | Yanira Herman |
 | `mlp.ipynb` | Otniel-Viorel Iacob |
+| `comparison.ipynb` — the final comparison of the three models (OMOP test, EU-ADR, paired tests) and the comparison with the literature | Otniel-Viorel Iacob |
