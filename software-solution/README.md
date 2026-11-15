@@ -18,7 +18,7 @@ The app opens at http://localhost:8501.
 1. **Data sources** – what FAERS is, how many reports exist, data quality: drug names as reported vs. active ingredient (e.g. `LIPITOR` → `atorvastatin`) and how duplicates will be shown (mocked).
 2. **Signal triage** – the list of drug–event pairs sorted by priority (AI suggestion, or the expert's choice), with the classic indicators (PRR, ROR, IC, Evans rule). Select a row → open its Signal Packet.
 3. **Signal Packet** – 1. description and context, 2. AI assessment (score, explanation, factor contributions, sources, 👍/👎 feedback) + the expert's own priority with undo, 3. monthly evolution, 4. statistics with 95% CIs and patient sex, 5. representative cases, 6. recommended next steps, JSON export.
-4. **Model comparison** – the three Stage 2 models (Logistic Regression, Random Forest, MLP) retrained with their final hyperparameters and compared with the classic baselines (Evans rule, ROR ranking) on the 40 test pairs: metrics table, bar chart, ROC curves, confusion matrix and the prediction of every test pair (optionally only the mistakes).
+4. **Model comparison** – two tabs. **Stage 3**: the three models (Logistic Regression, Random Forest, MLP) retrained on the full dataset (239 train pairs) and compared with the classic baselines (Evans rule, ROR ranking) on the OMOP test (80 pairs) and on the EU-ADR external test (86 pairs / 54 on new outcomes): metrics with 95% confidence intervals, paired tests between all methods, ROC curves, confusion matrix and the prediction of every test pair. **Stage 2**: the first results, on the small balanced sample (40 test pairs): metrics table, bar chart, ROC curves, confusion matrix and the prediction of every test pair (optionally only the mistakes).
 
 ## AI states
 
@@ -36,6 +36,7 @@ To demo them: sidebar → *Demo controls (mock AI)* → raise the simulated resp
 |---|---|
 | `app.py` | Streamlit interface (the 4 pages above) |
 | `model_comparison.py` | Retrains the final Stage 2 models (same hyperparameters and seed as the notebooks in `stage2/`) and evaluates them on the test split for page 4 |
+| `model_comparison_stage3.py` | The same for the final Stage 3 models (`stage3/`), on the OMOP test and on EU-ADR; run as a script it recomputes `data/stage3_results.json` (bootstrap confidence intervals and paired tests, a few minutes), which the app only reads |
 | `fetch_faers.py` | Downloads real data from the openFDA FAERS API into `../data/signals_faers.json` (~50 requests) |
 | `signal_stats.py` | Standard pharmacovigilance statistics: PRR, ROR (+95% CI), IC, χ², Evans criterion, 12-month trend |
 | `real_model.py` | **The AI model used by the app** (PPI Milestone 3): the Stage 2 logistic regression trained on OMOP, running locally; score, priority, exact Shapley factor contributions and explanation. Details in `../MODEL.md` |

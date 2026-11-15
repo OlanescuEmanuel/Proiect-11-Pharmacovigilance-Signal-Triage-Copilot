@@ -503,10 +503,10 @@ def comparison_results():
     return model_comparison.run()
 
 
-def page_model_comparison():
+def comparison_stage2():
     import model_comparison
 
-    st.header("Model comparison — which Stage 2 model finds real signals best?")
+    st.subheader("Stage 2 — small data: 200 OMOP pairs, 40 test pairs")
     st.caption("Each model is retrained with the hyperparameters chosen on the validation split in its "
                "notebook (`stage2/`), then evaluated on the same **40 test pairs** of the OMOP reference set "
                "(20 real signals, 20 not). The classic baselines are computed on the same pairs.")
@@ -553,7 +553,7 @@ def page_model_comparison():
         ).properties(height=340), use_container_width=True)
     with right:
         st.subheader("3. Confusion matrix")
-        chosen = st.selectbox("Model", list(shown.index), index=list(shown.index).index(best))
+        chosen = st.selectbox("Model", list(shown.index), index=list(shown.index).index(best), key="s2_model")
         m = metrics.loc[chosen]
         st.dataframe(pd.DataFrame([[int(m.tp), int(m.fn)], [int(m.fp), int(m.tn)]],
                                   index=["Real signal (1)", "Not a signal (0)"],
@@ -575,6 +575,135 @@ def page_model_comparison():
     st.dataframe(table.round(3), use_container_width=True, hide_index=True)
     st.caption("`label` = OMOP expert label (1 = real reaction). Model columns = predicted probability "
                "that the pair is a real signal.")
+
+
+@st.cache_resource(show_spinner="Training the Stage 3 models on the train split…")
+def comparison_results_stage3():
+    import model_comparison_stage3
+    return model_comparison_stage3.run(), model_comparison_stage3.load_precomputed()
+
+
+def comparison_stage3():
+    import model_comparison
+    import model_comparison_stage3 as stage3
+
+    st.subheader("Stage 3 — full data: 399 OMOP pairs, 80 test pairs + EU-ADR external test")
+    st.caption("Each model is retrained with the hyperparameters chosen on the validation split in its notebook "
+               "(`stage3/`) on the **239 train pairs**, then evaluated on the same test pairs as the classic baselines. "
+               "The data keeps the natural share of real signals (41%), the decision threshold is the team's common "
+               f"**{stage3.THRESHOLD}**, and every metric has a **95% confidence interval** (bootstrap, 1000 resamples). "
+               "**EU-ADR** is a second reference set, never used for training: 86 pairs, 54 of them on 6 outcomes "
+               "the models never saw.")
+    results, precomputed = comparison_results_stage3()
+    if precomputed is None:
+        st.error("`data/stage3_results.json` is missing — run `python model_comparison_stage3.py` "
+                 "(a few minutes) to compute the confidence intervals and the paired tests.")
+        return
+
+    labels = stage3.TEST_SETS
+    key = st.radio("Test set", list(labels), format_func=labels.get, horizontal=True, key="s3_set")
+    pairs, scores = results[key]
+    stats, paired = precomputed[key]["metrics"], precomputed[key]["paired"]
+    models, methods = list(stage3.MODELS), list(scores)
+    short = lambda name: name.split(" (")[0]
+
+    def test(a, b):
+        return paired.get(f"{a} vs {b}")
+
+    best = max(models, key=lambda m: stats[m]["roc_auc"][0])
+    value, low, high = stats[best]["roc_auc"]
+    vs_ror = test(best, stage3.BASELINES[1])
+    between = [test(a, b) for i, a in enumerate(models) for b in models[i + 1:]]
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Highest ROC-AUC", short(best), f"{value:.3f}  [{low:.2f}–{high:.2f}]", delta_color="off")
+    c2.metric(f"Is {short(best)} clearly above the ROR ranking?", "Yes" if vs_ror["clear_difference"] else "No",
+              f"{vs_ror['difference']:+.3f}  [{vs_ror['ci_low']:+.3f}, {vs_ror['ci_high']:+.3f}]", delta_color="off")
+    c3.metric("Do the three models differ from each other?",
+              "Yes" if any(t["clear_difference"] for t in between) else "No",
+              "largest gap {:.3f}".format(max(abs(t["difference"]) for t in between)), delta_color="off")
+
+    st.subheader("1. Metrics with 95% confidence intervals")
+    columns = {"precision": "precision", "recall": "recall", "f1": "F1", "roc_auc": "ROC-AUC", "pr_auc": "PR-AUC",
+               "precision@10": "precision@10"}
+    table = pd.DataFrame({name: {columns[m]: "{:.3f}  [{:.2f}–{:.2f}]".format(*stats[name][m]) for m in columns}
+                          for name in methods}).T
+    best_cells = pd.DataFrame("", index=table.index, columns=table.columns)
+    for m, column in columns.items():
+        best_cells.loc[max(methods, key=lambda name: stats[name][m][0]), column] = "background-color: #2e7d3240"
+    st.dataframe(table.style.apply(lambda _: best_cells, axis=None), use_container_width=True)
+    st.caption(f"Precision, recall and F1 use the decision *score ≥ {stage3.THRESHOLD}* (Evans: its own yes/no rule; "
+               "ROR: ROR ≥ 2). ROC-AUC, PR-AUC and precision@10 only use the ranking. Green = highest value, "
+               "but **the intervals overlap**: read the paired tests below before calling a winner.")
+
+    auc = pd.DataFrame([{"test set": labels[k], "method": short(name), "ROC-AUC": v[0], "low": v[1], "high": v[2]}
+                        for k in labels for name, m in precomputed[k]["metrics"].items() for v in [m["roc_auc"]]])
+    order = [short(name) for name in methods]
+    base = alt.Chart(auc).encode(
+        y=alt.Y("method:N", sort=order, title=None),
+        color=alt.Color("method:N", sort=order, legend=None))
+    whiskers = base.mark_rule(strokeWidth=2).encode(
+        x=alt.X("low:Q", title="ROC-AUC (95% confidence interval)", scale=alt.Scale(domain=[0.5, 1.0])), x2="high:Q")
+    points = base.mark_point(filled=True, size=90).encode(
+        x="ROC-AUC:Q", tooltip=["test set", "method", alt.Tooltip("ROC-AUC:Q", format=".3f"),
+                                alt.Tooltip("low:Q", format=".2f"), alt.Tooltip("high:Q", format=".2f")])
+    st.altair_chart(alt.layer(whiskers, points).properties(width=300, height=150).facet(
+        column=alt.Column("test set:N", sort=list(labels.values()), title=None)))
+
+    st.subheader("2. Are the differences real? (paired bootstrap on ROC-AUC)")
+    tests = pd.DataFrame([{
+        "comparison": f"{short(t['a'])}  −  {short(t['b'])}", "difference": t["difference"],
+        "95% interval": f"[{t['ci_low']:+.3f}, {t['ci_high']:+.3f}]",
+        "first is better in": f"{t['a_better_share']:.0%} of resamples",
+        "clear difference": "✅ yes" if t["clear_difference"] else "— no",
+    } for t in paired.values()])
+    st.dataframe(tests.style.format({"difference": "{:+.3f}"}), use_container_width=True, hide_index=True)
+    st.caption("Both methods are evaluated on the same resampled pairs, 1000 times. If the interval of the "
+               "difference contains 0, the difference is **not statistically clear** — with 54–86 test pairs "
+               "only differences of about 0.05–0.10 can be detected.")
+
+    left, right = st.columns(2)
+    with left:
+        st.subheader("3. ROC curves")
+        roc = model_comparison.roc_points(pairs["label"], scores)
+        diagonal = alt.Chart(pd.DataFrame({"FPR": [0, 1], "TPR": [0, 1]})).mark_line(
+            strokeDash=[4, 4], color="gray").encode(x="FPR", y="TPR")
+        st.altair_chart(diagonal + alt.Chart(roc).mark_line(interpolate="step-after").encode(
+            x=alt.X("FPR:Q", title="False alarm rate (FPR)"),
+            y=alt.Y("TPR:Q", title="Real signals found (recall)"),
+            color=alt.Color("model:N", sort=methods, legend=alt.Legend(orient="bottom", columns=1)),
+        ).properties(height=340), use_container_width=True)
+    with right:
+        st.subheader("4. Confusion matrix")
+        chosen = st.selectbox("Model", methods, index=methods.index(best), key="s3_model")
+        m = stage3.confusion(chosen, pairs, scores[chosen])
+        st.dataframe(pd.DataFrame([[m["tp"], m["fn"]], [m["fp"], m["tn"]]],
+                                  index=["Real signal (1)", "Not a signal (0)"],
+                                  columns=["Predicted: signal", "Predicted: not"]), use_container_width=True)
+        st.markdown(f"- **{m['tp']}** real signals found, **{m['fn']}** missed  \n"
+                    f"- **{m['fp']}** false alarms, **{m['tn']}** correctly rejected")
+
+    st.subheader("5. Predictions per test pair")
+    per_pair = pairs[["drug", "outcome", "label", "a", "prr", "ror"]].copy()
+    for name in models:
+        per_pair[short(name)] = scores[name]
+    decided = stage3.decision(chosen, pairs, scores[chosen])
+    per_pair[f"Result ({short(chosen)})"] = np.select(
+        [(per_pair.label == 1) & (decided == 1), (per_pair.label == 0) & (decided == 0), per_pair.label == 1],
+        ["✅ signal found", "✅ correctly rejected", "❌ signal missed"], "❌ false alarm")
+    if st.toggle("Show only the mistakes of the selected model", key="s3_only_errors"):
+        per_pair = per_pair[per_pair.iloc[:, -1].str.startswith("❌")]
+    st.dataframe(per_pair.round(3), use_container_width=True, hide_index=True)
+    st.caption("`label` = expert label of the reference set (1 = real reaction). Model columns = predicted "
+               "probability that the pair is a real signal.")
+
+
+def page_model_comparison():
+    st.header("Model comparison — which model finds real signals best?")
+    tab3, tab2 = st.tabs(["Stage 3 — full dataset, confidence intervals, EU-ADR", "Stage 2 — small data (first results)"])
+    with tab3:
+        comparison_stage3()
+    with tab2:
+        comparison_stage2()
 
 
 {PAGES[0]: page_data_sources, PAGES[1]: page_triage, PAGES[2]: page_packet,
