@@ -65,7 +65,7 @@ Tabelul~\ref{tab:stage3MlpExamples} prezintă perechile de test pe care modelul 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{p{4.4cm}p{2.7cm}p{7.6cm}}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{7.6cm}}
 \hline
 Pereche & Rezultat (scor) & Explicație \\
 \hline
@@ -152,6 +152,8 @@ MLP $-$ ROR & $+0.030$ {\scriptsize[$-.038$, $+.102$]} & $-0.032$ {\scriptsize[$
 \begin{table}[htbp]
 \centering
 \small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{llcccc}
 \hline
 Perechi & Metodă & ROC-AUC & PR-AUC & P@10 & F1 \\
@@ -168,7 +170,7 @@ Reacții noi (54, 24 reale) & Logistic Regression & 0.850 {\scriptsize[.73--.94]
  & Regula Evans & 0.771 {\scriptsize[.64--.89]} & 0.677 {\scriptsize[.50--.85]} & 0.77 {\scriptsize[.58--.94]} & 0.74 {\scriptsize[.56--.87]} \\
  & Ordonare după ROR & 0.844 {\scriptsize[.73--.93]} & 0.822 {\scriptsize[.67--.93]} & \textbf{0.90} {\scriptsize[.60--1.0]} & 0.74 {\scriptsize[.56--.87]} \\
 \hline
-\end{tabular}
+\end{tabular}}
 \caption{Comparația finală pe testul extern EU-ADR, cu intervale de încredere 95\%. Modelele sunt antrenate doar pe OMOP; F1 este la pragul 0.3 pentru modele și la regula proprie pentru metodele clasice.}
 \label{tab:stage3FinalEuadr}
 \end{table}
@@ -196,7 +198,7 @@ Tabelul~\ref{tab:stage3Sota} prezintă rezultate din literatură, cu cifrele lua
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{p{2.6cm}p{2.9cm}p{3.2cm}p{5.6cm}}
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{5.6cm}}
 \hline
 Lucrare & Date & Set de referință & Metode și ROC-AUC raportat \\
 \hline
@@ -217,7 +219,7 @@ Etapa 3 (acest raport) & FAERS, până în 2026 & \textbf{OMOP}, 80 de perechi d
     \item \textbf{Aceeași ierarhie a reacțiilor.} Și la noi, metodele clasice separă cel mai bine sângerarea gastro-intestinală și insuficiența renală (0.86) și cel mai slab infarctul miocardic (0.71), exact concluzia din \cite{harpaz2013}: reacțiile cu frecvență de bază mare sunt greu de detectat din rapoarte spontane.
     \item \textbf{Modelele noastre} (0.80--0.82) se situează între MGPS (0.79) și cel mai bun algoritm din articol (0.83). \textbf{Nu putem afirma că egalăm sau depășim SOTA:} testul nostru are doar 80 de perechi, cu intervale de aproximativ $[0.70, 0.91]$, și este puțin mai ușor decât setul complet (ROR are 0.772 pe test, față de 0.745 pe toate perechile).
     \item \textbf{Comparația corectă este câștigul față de disproporționalitate.} Modelele noastre aduc $+0.03$ până la $+0.05$ față de ROR; în \cite{harpaz2013}, regresia logistică aduce aproximativ $+0.07$ față de ROR05, iar în \cite{caster2014}, vigiRank aduce $+0.04$ față de IC$_{025}$. Ordinul de mărime este același: combinarea mai multor indicatori îmbunătățește modest ordonarea.
-    \item \textbf{Ce au metodele mai bune și noi nu.} Regresia logistică din \cite{harpaz2013} lucrează pe rapoartele individuale și corectează efectul medicamentelor concomitente (\textit{confounding}), iar vigiRank folosește calitatea și conținutul rapoartelor (rapoarte informative, descriere narativă, răspândire geografică). Modelele noastre văd doar statistici agregate pe pereche, iar greșelile lor tipice (lactuloza, furosemidul) sunt exact cazuri de \textit{confounding}.
+    \item \textbf{Ce au metodele mai bune și noi nu.} Regresia logistică din \cite{harpaz2013} lucrează pe rapoartele individuale și corectează efectul medicamentelor concomitente (\textit{confounding}), iar vigiRank folosește calitatea și conținutul rapoartelor (rapoarte informative, descriere narativă, răspândire geografică). Modelele noastre văd doar statistici agregate pe pereche, iar greșelile lor tipice (lactuloza, fu\-ro\-se\-mi\-dul) sunt exact cazuri de \textit{con\-found\-ing}.
     \item Rezultatele din \cite{dauner2023} arată că performanța modestă a modelelor de învățare automată pe FAERS este regula, nu excepția.
 \end{itemize}
 
