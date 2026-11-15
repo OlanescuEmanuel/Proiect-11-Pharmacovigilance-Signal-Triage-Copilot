@@ -1,0 +1,779 @@
+{
+ "threshold": 0.3,
+ "n_boot": 1000,
+ "seed": 42,
+ "omop_test": {
+  "pairs": 80,
+  "real": 33,
+  "metrics": {
+   "Logistic Regression (L1, C=0.1)": {
+    "precision": [
+     0.6,
+     0.46296296296296297,
+     0.7358738828202581
+    ],
+    "recall": [
+     0.9090909090909091,
+     0.8,
+     1.0
+    ],
+    "f1": [
+     0.7228915662650602,
+     0.6027397260273972,
+     0.8260869565217391
+    ],
+    "roc_auc": [
+     0.8110896196002579,
+     0.7057728022902651,
+     0.9060415585640832
+    ],
+    "pr_auc": [
+     0.7367494029329422,
+     0.5833690002820078,
+     0.8935177596845595
+    ],
+    "precision@10": [
+     0.7,
+     0.4,
+     1.0
+    ]
+   },
+   "Random Forest (depth 3, 200 trees)": {
+    "precision": [
+     0.6190476190476191,
+     0.47211879432624115,
+     0.775
+    ],
+    "recall": [
+     0.7878787878787878,
+     0.6451036866359446,
+     0.9310344827586207
+    ],
+    "f1": [
+     0.6933333333333334,
+     0.5625,
+     0.8089887640449438
+    ],
+    "roc_auc": [
+     0.8201160541586073,
+     0.7208091553836234,
+     0.9110300232147188
+    ],
+    "pr_auc": [
+     0.7629262479666912,
+     0.6192810210416841,
+     0.9022807041690966
+    ],
+    "precision@10": [
+     0.8,
+     0.5,
+     1.0
+    ]
+   },
+   "MLP (32 neurons, alpha=0.01)": {
+    "precision": [
+     0.6046511627906976,
+     0.45943130630630635,
+     0.7608954451345756
+    ],
+    "recall": [
+     0.7878787878787878,
+     0.6451036866359446,
+     0.9310344827586207
+    ],
+    "f1": [
+     0.6842105263157895,
+     0.5569268635724332,
+     0.8043478260869565
+    ],
+    "roc_auc": [
+     0.8014184397163121,
+     0.7033011508951407,
+     0.8909883610541505
+    ],
+    "pr_auc": [
+     0.6976319254352443,
+     0.5508311296321287,
+     0.8696148359700302
+    ],
+    "precision@10": [
+     0.7,
+     0.4,
+     1.0
+    ]
+   },
+   "Evans rule (baseline)": {
+    "precision": [
+     0.7333333333333333,
+     0.5714285714285714,
+     0.8928571428571429
+    ],
+    "recall": [
+     0.6666666666666666,
+     0.5,
+     0.8276108374384236
+    ],
+    "f1": [
+     0.6984126984126984,
+     0.5581204727411361,
+     0.8157894736842105
+    ],
+    "roc_auc": [
+     0.7482269503546098,
+     0.6467484276729559,
+     0.8377434013652042
+    ],
+    "pr_auc": [
+     0.6263888888888889,
+     0.48249209770114937,
+     0.7781598806598807
+    ],
+    "precision@10": [
+     0.7333333333333333,
+     0.5714285714285714,
+     0.8928571428571429
+    ]
+   },
+   "ROR ranking (baseline)": {
+    "precision": [
+     0.6486486486486487,
+     0.5,
+     0.8109352773826457
+    ],
+    "recall": [
+     0.7272727272727273,
+     0.5749107142857143,
+     0.8787878787878788
+    ],
+    "f1": [
+     0.6857142857142857,
+     0.5517241379310345,
+     0.8001219512195121
+    ],
+    "roc_auc": [
+     0.7717601547388782,
+     0.6602873235315633,
+     0.8753432664238291
+    ],
+    "pr_auc": [
+     0.7048179146756623,
+     0.5527075371382487,
+     0.8696092975877711
+    ],
+    "precision@10": [
+     0.7,
+     0.4,
+     1.0
+    ]
+   }
+  },
+  "paired": {
+   "Logistic Regression (L1, C=0.1) vs Random Forest (depth 3, 200 trees)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "Random Forest (depth 3, 200 trees)",
+    "difference": -0.009026434558349394,
+    "ci_low": -0.05335507810162187,
+    "ci_high": 0.034911948650427856,
+    "a_better_share": 0.322,
+    "clear_difference": false
+   },
+   "Logistic Regression (L1, C=0.1) vs MLP (32 neurons, alpha=0.01)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "MLP (32 neurons, alpha=0.01)",
+    "difference": 0.009671179883945835,
+    "ci_low": -0.051442857142857096,
+    "ci_high": 0.07032086471963657,
+    "a_better_share": 0.637,
+    "clear_difference": false
+   },
+   "Logistic Regression (L1, C=0.1) vs Evans rule (baseline)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "Evans rule (baseline)",
+    "difference": 0.0628626692456481,
+    "ci_low": -0.002195292393175635,
+    "ci_high": 0.13011608452306142,
+    "a_better_share": 0.97,
+    "clear_difference": false
+   },
+   "Logistic Regression (L1, C=0.1) vs ROR ranking (baseline)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "ROR ranking (baseline)",
+    "difference": 0.03932946486137978,
+    "ci_low": -0.00563066202090608,
+    "ci_high": 0.09349469680345258,
+    "a_better_share": 0.949,
+    "clear_difference": false
+   },
+   "Random Forest (depth 3, 200 trees) vs MLP (32 neurons, alpha=0.01)": {
+    "a": "Random Forest (depth 3, 200 trees)",
+    "b": "MLP (32 neurons, alpha=0.01)",
+    "difference": 0.01869761444229523,
+    "ci_low": -0.025409000721500742,
+    "ci_high": 0.06561075524374202,
+    "a_better_share": 0.798,
+    "clear_difference": false
+   },
+   "Random Forest (depth 3, 200 trees) vs Evans rule (baseline)": {
+    "a": "Random Forest (depth 3, 200 trees)",
+    "b": "Evans rule (baseline)",
+    "difference": 0.07188910380399749,
+    "ci_low": 0.011970789657582121,
+    "ci_high": 0.13685701701225397,
+    "a_better_share": 0.993,
+    "clear_difference": true
+   },
+   "Random Forest (depth 3, 200 trees) vs ROR ranking (baseline)": {
+    "a": "Random Forest (depth 3, 200 trees)",
+    "b": "ROR ranking (baseline)",
+    "difference": 0.048355899419729176,
+    "ci_low": 0.003221454264287552,
+    "ci_high": 0.10057679243725752,
+    "a_better_share": 0.982,
+    "clear_difference": true
+   },
+   "MLP (32 neurons, alpha=0.01) vs Evans rule (baseline)": {
+    "a": "MLP (32 neurons, alpha=0.01)",
+    "b": "Evans rule (baseline)",
+    "difference": 0.05319148936170226,
+    "ci_low": -0.029079367897727318,
+    "ci_high": 0.1381949016165606,
+    "a_better_share": 0.902,
+    "clear_difference": false
+   },
+   "MLP (32 neurons, alpha=0.01) vs ROR ranking (baseline)": {
+    "a": "MLP (32 neurons, alpha=0.01)",
+    "b": "ROR ranking (baseline)",
+    "difference": 0.029658284977433946,
+    "ci_low": -0.03821099496709263,
+    "ci_high": 0.10227272727272729,
+    "a_better_share": 0.777,
+    "clear_difference": false
+   },
+   "Evans rule (baseline) vs ROR ranking (baseline)": {
+    "a": "Evans rule (baseline)",
+    "b": "ROR ranking (baseline)",
+    "difference": -0.023533204384268314,
+    "ci_low": -0.08840401317759798,
+    "ci_high": 0.04327065863032861,
+    "a_better_share": 0.247,
+    "clear_difference": false
+   }
+  }
+ },
+ "euadr": {
+  "pairs": 86,
+  "real": 36,
+  "metrics": {
+   "Logistic Regression (L1, C=0.1)": {
+    "precision": [
+     0.5409836065573771,
+     0.41787935323383085,
+     0.6666666666666666
+    ],
+    "recall": [
+     0.9166666666666666,
+     0.8234768907563025,
+     1.0
+    ],
+    "f1": [
+     0.6804123711340206,
+     0.5714285714285714,
+     0.7787835608219589
+    ],
+    "roc_auc": [
+     0.8427777777777778,
+     0.7499725360954175,
+     0.923813199379237
+    ],
+    "pr_auc": [
+     0.8231667770630782,
+     0.6963076267077503,
+     0.9144312452212209
+    ],
+    "precision@10": [
+     1.0,
+     0.7,
+     1.0
+    ]
+   },
+   "Random Forest (depth 3, 200 trees)": {
+    "precision": [
+     0.6875,
+     0.5555555555555556,
+     0.8157894736842105
+    ],
+    "recall": [
+     0.9166666666666666,
+     0.8162308673469388,
+     1.0
+    ],
+    "f1": [
+     0.7857142857142857,
+     0.6848670427074939,
+     0.8723629008091099
+    ],
+    "roc_auc": [
+     0.8583333333333334,
+     0.773268292682927,
+     0.9307166032320459
+    ],
+    "pr_auc": [
+     0.7486727694503256,
+     0.5958455320903677,
+     0.9128313170193096
+    ],
+    "precision@10": [
+     0.7,
+     0.5,
+     1.0
+    ]
+   },
+   "MLP (32 neurons, alpha=0.01)": {
+    "precision": [
+     0.6444444444444445,
+     0.5,
+     0.7818805704099822
+    ],
+    "recall": [
+     0.8055555555555556,
+     0.6666666666666666,
+     0.923125
+    ],
+    "f1": [
+     0.7160493827160493,
+     0.5972562648618986,
+     0.8172503840245776
+    ],
+    "roc_auc": [
+     0.8116666666666668,
+     0.7115878327283726,
+     0.9008408794552304
+    ],
+    "pr_auc": [
+     0.776721943317598,
+     0.6282164718851139,
+     0.8902087958536913
+    ],
+    "precision@10": [
+     0.9,
+     0.7,
+     1.0
+    ]
+   },
+   "Evans rule (baseline)": {
+    "precision": [
+     0.7368421052631579,
+     0.5935403963414634,
+     0.871875
+    ],
+    "recall": [
+     0.7777777777777778,
+     0.6363636363636364,
+     0.9
+    ],
+    "f1": [
+     0.7567567567567568,
+     0.6349206349206349,
+     0.8536585365853658
+    ],
+    "roc_auc": [
+     0.788888888888889,
+     0.697207105837425,
+     0.8733562035448829
+    ],
+    "pr_auc": [
+     0.6661226710186319,
+     0.5196063617197403,
+     0.7944289668624371
+    ],
+    "precision@10": [
+     0.7368421052631579,
+     0.5935403963414634,
+     0.8718750000000001
+    ]
+   },
+   "ROR ranking (baseline)": {
+    "precision": [
+     0.7368421052631579,
+     0.5935403963414634,
+     0.871875
+    ],
+    "recall": [
+     0.7777777777777778,
+     0.6363636363636364,
+     0.9
+    ],
+    "f1": [
+     0.7567567567567568,
+     0.6349206349206349,
+     0.8536585365853658
+    ],
+    "roc_auc": [
+     0.8438888888888889,
+     0.7571499282808569,
+     0.9233529527614349
+    ],
+    "pr_auc": [
+     0.7999847844688633,
+     0.668583946550586,
+     0.909783186748832
+    ],
+    "precision@10": [
+     0.9,
+     0.6,
+     1.0
+    ]
+   }
+  },
+  "paired": {
+   "Logistic Regression (L1, C=0.1) vs Random Forest (depth 3, 200 trees)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "Random Forest (depth 3, 200 trees)",
+    "difference": -0.015555555555555545,
+    "ci_low": -0.08129358640007733,
+    "ci_high": 0.030551281404500048,
+    "a_better_share": 0.297,
+    "clear_difference": false
+   },
+   "Logistic Regression (L1, C=0.1) vs MLP (32 neurons, alpha=0.01)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "MLP (32 neurons, alpha=0.01)",
+    "difference": 0.03111111111111109,
+    "ci_low": -0.0021960282651071637,
+    "ci_high": 0.07180032733224219,
+    "a_better_share": 0.965,
+    "clear_difference": false
+   },
+   "Logistic Regression (L1, C=0.1) vs Evans rule (baseline)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "Evans rule (baseline)",
+    "difference": 0.053888888888888875,
+    "ci_low": -0.004718843289852752,
+    "ci_high": 0.11389357282502448,
+    "a_better_share": 0.961,
+    "clear_difference": false
+   },
+   "Logistic Regression (L1, C=0.1) vs ROR ranking (baseline)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "ROR ranking (baseline)",
+    "difference": -0.0011111111111110628,
+    "ci_low": -0.035649671052631594,
+    "ci_high": 0.033377100840336016,
+    "a_better_share": 0.464,
+    "clear_difference": false
+   },
+   "Random Forest (depth 3, 200 trees) vs MLP (32 neurons, alpha=0.01)": {
+    "a": "Random Forest (depth 3, 200 trees)",
+    "b": "MLP (32 neurons, alpha=0.01)",
+    "difference": 0.046666666666666634,
+    "ci_low": -0.008351244343891373,
+    "ci_high": 0.11548804137039434,
+    "a_better_share": 0.939,
+    "clear_difference": false
+   },
+   "Random Forest (depth 3, 200 trees) vs Evans rule (baseline)": {
+    "a": "Random Forest (depth 3, 200 trees)",
+    "b": "Evans rule (baseline)",
+    "difference": 0.06944444444444442,
+    "ci_low": 0.006153208350788836,
+    "ci_high": 0.13350550201248101,
+    "a_better_share": 0.978,
+    "clear_difference": true
+   },
+   "Random Forest (depth 3, 200 trees) vs ROR ranking (baseline)": {
+    "a": "Random Forest (depth 3, 200 trees)",
+    "b": "ROR ranking (baseline)",
+    "difference": 0.014444444444444482,
+    "ci_low": -0.04691832338500064,
+    "ci_high": 0.08068468296409476,
+    "a_better_share": 0.672,
+    "clear_difference": false
+   },
+   "MLP (32 neurons, alpha=0.01) vs Evans rule (baseline)": {
+    "a": "MLP (32 neurons, alpha=0.01)",
+    "b": "Evans rule (baseline)",
+    "difference": 0.022777777777777786,
+    "ci_low": -0.0437022642390289,
+    "ci_high": 0.09034034734843352,
+    "a_better_share": 0.76,
+    "clear_difference": false
+   },
+   "MLP (32 neurons, alpha=0.01) vs ROR ranking (baseline)": {
+    "a": "MLP (32 neurons, alpha=0.01)",
+    "b": "ROR ranking (baseline)",
+    "difference": -0.03222222222222215,
+    "ci_low": -0.08500237127371281,
+    "ci_high": 0.015838654540763504,
+    "a_better_share": 0.09,
+    "clear_difference": false
+   },
+   "Evans rule (baseline) vs ROR ranking (baseline)": {
+    "a": "Evans rule (baseline)",
+    "b": "ROR ranking (baseline)",
+    "difference": -0.05499999999999994,
+    "ci_low": -0.11021392742319591,
+    "ci_high": -0.005500700280112072,
+    "a_better_share": 0.015,
+    "clear_difference": true
+   }
+  }
+ },
+ "euadr_new": {
+  "pairs": 54,
+  "real": 24,
+  "metrics": {
+   "Logistic Regression (L1, C=0.1)": {
+    "precision": [
+     0.6111111111111112,
+     0.4570779220779221,
+     0.7647058823529411
+    ],
+    "recall": [
+     0.9166666666666666,
+     0.7824879227053141,
+     1.0
+    ],
+    "f1": [
+     0.7333333333333333,
+     0.5937210648148148,
+     0.838741935483871
+    ],
+    "roc_auc": [
+     0.85,
+     0.7306647348750479,
+     0.9368585526315788
+    ],
+    "pr_auc": [
+     0.8396521883808543,
+     0.7018098292251735,
+     0.9428963353649941
+    ],
+    "precision@10": [
+     0.9,
+     0.7,
+     1.0
+    ]
+   },
+   "Random Forest (depth 3, 200 trees)": {
+    "precision": [
+     0.7,
+     0.5333333333333333,
+     0.84375
+    ],
+    "recall": [
+     0.875,
+     0.72,
+     1.0
+    ],
+    "f1": [
+     0.7777777777777778,
+     0.6499662162162162,
+     0.8813808574277168
+    ],
+    "roc_auc": [
+     0.8513888888888889,
+     0.7366236696466582,
+     0.9406896551724138
+    ],
+    "pr_auc": [
+     0.7951758495395789,
+     0.6280604592635934,
+     0.9455637787650946
+    ],
+    "precision@10": [
+     0.9,
+     0.7,
+     1.0
+    ]
+   },
+   "MLP (32 neurons, alpha=0.01)": {
+    "precision": [
+     0.6785714285714286,
+     0.5151515151515151,
+     0.8461538461538461
+    ],
+    "recall": [
+     0.7916666666666666,
+     0.6,
+     0.9444444444444444
+    ],
+    "f1": [
+     0.7307692307692307,
+     0.5652173913043478,
+     0.8524590163934426
+    ],
+    "roc_auc": [
+     0.8208333333333333,
+     0.6968874875124875,
+     0.9264266983016983
+    ],
+    "pr_auc": [
+     0.7717385360262934,
+     0.6012940982694374,
+     0.9310747624749515
+    ],
+    "precision@10": [
+     0.9,
+     0.6,
+     1.0
+    ]
+   },
+   "Evans rule (baseline)": {
+    "precision": [
+     0.7727272727272727,
+     0.5833333333333334,
+     0.9444444444444444
+    ],
+    "recall": [
+     0.7083333333333334,
+     0.5,
+     0.8928571428571429
+    ],
+    "f1": [
+     0.7391304347826086,
+     0.5625,
+     0.8727272727272727
+    ],
+    "roc_auc": [
+     0.7708333333333335,
+     0.6430399719495092,
+     0.8853092384473871
+    ],
+    "pr_auc": [
+     0.6769781144781144,
+     0.5030787037037037,
+     0.8483385225885225
+    ],
+    "precision@10": [
+     0.7727272727272727,
+     0.5833333333333334,
+     0.9444444444444444
+    ]
+   },
+   "ROR ranking (baseline)": {
+    "precision": [
+     0.7727272727272727,
+     0.5833333333333334,
+     0.9444444444444444
+    ],
+    "recall": [
+     0.7083333333333334,
+     0.5,
+     0.8928571428571429
+    ],
+    "f1": [
+     0.7391304347826086,
+     0.5625,
+     0.8727272727272727
+    ],
+    "roc_auc": [
+     0.8444444444444444,
+     0.7268859026369169,
+     0.9300585217251883
+    ],
+    "pr_auc": [
+     0.8219361654212043,
+     0.6726247179473906,
+     0.9340089949545394
+    ],
+    "precision@10": [
+     0.9,
+     0.6,
+     1.0
+    ]
+   }
+  },
+  "paired": {
+   "Logistic Regression (L1, C=0.1) vs Random Forest (depth 3, 200 trees)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "Random Forest (depth 3, 200 trees)",
+    "difference": -0.001388888888888884,
+    "ci_low": -0.04120879120879117,
+    "ci_high": 0.03611997428705,
+    "a_better_share": 0.474,
+    "clear_difference": false
+   },
+   "Logistic Regression (L1, C=0.1) vs MLP (32 neurons, alpha=0.01)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "MLP (32 neurons, alpha=0.01)",
+    "difference": 0.029166666666666674,
+    "ci_low": -0.02195473251028815,
+    "ci_high": 0.0813464235624124,
+    "a_better_share": 0.879,
+    "clear_difference": false
+   },
+   "Logistic Regression (L1, C=0.1) vs Evans rule (baseline)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "Evans rule (baseline)",
+    "difference": 0.0791666666666665,
+    "ci_low": 0.005971195745044391,
+    "ci_high": 0.15789564428312153,
+    "a_better_share": 0.982,
+    "clear_difference": true
+   },
+   "Logistic Regression (L1, C=0.1) vs ROR ranking (baseline)": {
+    "a": "Logistic Regression (L1, C=0.1)",
+    "b": "ROR ranking (baseline)",
+    "difference": 0.005555555555555536,
+    "ci_low": -0.044733044733044625,
+    "ci_high": 0.051963271103896105,
+    "a_better_share": 0.577,
+    "clear_difference": false
+   },
+   "Random Forest (depth 3, 200 trees) vs MLP (32 neurons, alpha=0.01)": {
+    "a": "Random Forest (depth 3, 200 trees)",
+    "b": "MLP (32 neurons, alpha=0.01)",
+    "difference": 0.030555555555555558,
+    "ci_low": -0.01911764705882346,
+    "ci_high": 0.08916629923574364,
+    "a_better_share": 0.86,
+    "clear_difference": false
+   },
+   "Random Forest (depth 3, 200 trees) vs Evans rule (baseline)": {
+    "a": "Random Forest (depth 3, 200 trees)",
+    "b": "Evans rule (baseline)",
+    "difference": 0.08055555555555538,
+    "ci_low": 0.0021992481203007928,
+    "ci_high": 0.16177231237322512,
+    "a_better_share": 0.975,
+    "clear_difference": true
+   },
+   "Random Forest (depth 3, 200 trees) vs ROR ranking (baseline)": {
+    "a": "Random Forest (depth 3, 200 trees)",
+    "b": "ROR ranking (baseline)",
+    "difference": 0.00694444444444442,
+    "ci_low": -0.045475264567129886,
+    "ci_high": 0.06207974137931035,
+    "a_better_share": 0.584,
+    "clear_difference": false
+   },
+   "MLP (32 neurons, alpha=0.01) vs Evans rule (baseline)": {
+    "a": "MLP (32 neurons, alpha=0.01)",
+    "b": "Evans rule (baseline)",
+    "difference": 0.04999999999999982,
+    "ci_low": -0.022225829725829864,
+    "ci_high": 0.11505681818181823,
+    "a_better_share": 0.907,
+    "clear_difference": false
+   },
+   "MLP (32 neurons, alpha=0.01) vs ROR ranking (baseline)": {
+    "a": "MLP (32 neurons, alpha=0.01)",
+    "b": "ROR ranking (baseline)",
+    "difference": -0.023611111111111138,
+    "ci_low": -0.0897072745648049,
+    "ci_high": 0.03752403846153853,
+    "a_better_share": 0.221,
+    "clear_difference": false
+   },
+   "Evans rule (baseline) vs ROR ranking (baseline)": {
+    "a": "Evans rule (baseline)",
+    "b": "ROR ranking (baseline)",
+    "difference": -0.07361111111111096,
+    "ci_low": -0.14472151270044,
+    "ci_high": -0.014192838411588382,
+    "a_better_share": 0.002,
+    "clear_difference": true
+   }
+  }
+ }
+}
