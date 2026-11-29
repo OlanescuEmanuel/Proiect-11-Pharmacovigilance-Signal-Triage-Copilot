@@ -33,6 +33,9 @@ Run it directly to see the results of the classic (non-AI) baselines:
 
 from pathlib import Path
 
+import pickle
+import time
+from sklearn.base import clone
 import numpy as np
 import pandas as pd
 from sklearn.metrics import (average_precision_score, confusion_matrix, f1_score, precision_score,
@@ -44,6 +47,11 @@ DATA = Path(__file__).resolve().parents[2] / "data"
 FEATURES = ["log_a", "log_prr", "log_ror", "log_ror_lo", "ic", "log_chi2",
             "serious_pct", "death_pct", "trend_12m", "log_n_drug"]
 
+FEATURES_NEW = [
+    "suspect_pct", "indication_pct", "age_under40_pct",
+    "hosp_pct", "lifethreat_pct", "physician_pct", "n_countries"
+]
+FEATURES_STAGE4 = FEATURES + FEATURES_NEW
 
 def load_split(stage="stage2"):
     """All columns of the pairs, with the split they belong to (train / val / test / unused)."""
@@ -66,6 +74,10 @@ def load_stage2(features=FEATURES):
 
 def load_stage3(features=FEATURES):
     """Stage 3: all 399 pairs of the OMOP reference set (239 / 80 / 80)."""
+    return load_stage("stage3", features)
+
+def load_stage4(features=FEATURES_STAGE4):
+    """Stage 4: all 399 OMOP pairs (same split as Stage 3) with old + new features."""
     return load_stage("stage3", features)
 
 
@@ -202,6 +214,32 @@ def compare_ci(results):
     """Table "value [low-high]" per model and metric, from evaluate_ci results."""
     return pd.DataFrame({name: {m: f"{v:.3f} [{lo:.2f}-{hi:.2f}]" for m, (v, lo, hi) in metrics.items()}
                          for name, metrics in results.items()}).T
+
+
+def model_cost(model, X, y=None, n_repeats=50):
+    """
+    Model size (KB), training time (ms, if y is provided), and prediction time per pair (ms).
+    """
+    train_ms = None
+    if y is not None:
+        m = clone(model)
+        t0 = time.perf_counter()
+        m.fit(X, y)
+        train_ms = (time.perf_counter() - t0) * 1000
+        model = m
+
+    size_kb = len(pickle.dumps(model)) / 1024
+
+    t0 = time.perf_counter()
+    for _ in range(n_repeats):
+        model.predict_proba(X)
+    predict_ms_per_pair = ((time.perf_counter() - t0) * 1000) / (n_repeats * len(X))
+
+    return {
+        "size_kb": round(size_kb, 2),
+        "train_time_ms": round(train_ms, 2) if train_ms is not None else None,
+        "predict_ms_per_pair": round(predict_ms_per_pair, 4),
+    }
 
 
 if __name__ == "__main__":

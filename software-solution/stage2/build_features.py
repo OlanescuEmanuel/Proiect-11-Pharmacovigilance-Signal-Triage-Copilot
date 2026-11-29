@@ -63,8 +63,37 @@ ALIASES = {
     "thyroxine": ["levothyroxine"],          # EU-ADR; written "levothyroxine" in FAERS (~40x more reports)
 }
 
+# Indications that can themselves cause the outcome (confounding by indication)
+CONFOUNDING_INDICATIONS = {
+    "acute_liver_injury": [
+        "HEPATIC CIRRHOSIS", "CIRRHOSIS", "HEPATITIS B", "HEPATITIS C",
+        "CHRONIC HEPATITIS", "HEPATIC ENCEPHALOPATHY", "LIVER DISORDER", "ALCOHOLISM"
+    ],
+    "upper_gi_bleeding": [
+        "HEPATIC CIRRHOSIS", "CIRRHOSIS", "PEPTIC ULCER", "GASTRIC ULCER",
+        "DUODENAL ULCER", "GASTROINTESTINAL HAEMORRHAGE", "GASTRITIS", "OESOPHAGEAL VARICES"
+    ],
+    "acute_kidney_injury": [
+        "CHRONIC KIDNEY DISEASE", "RENAL FAILURE", "RENAL IMPAIRMENT",
+        "DIABETES MELLITUS", "HYPERTENSION", "NEPHROPATHY", "SEPSIS"
+    ],
+    "acute_myocardial_infarction": [
+        "CORONARY ARTERY DISEASE", "ANGINA PECTORIS", "MYOCARDIAL INFARCTION",
+        "ISCHAEMIC HEART DISEASE", "ARTERIOSCLEROSIS", "ATRIAL FIBRILLATION", "HYPERTENSION"
+    ],
+}
+
 
 # ---------------------------------------------------------------- openFDA queries
+
+def indication_query(outcome):
+    terms = CONFOUNDING_INDICATIONS.get(outcome, [])
+    if not terms:
+        return None
+    joined = " ".join(f'"{t}"' for t in terms)
+    return f"patient.drug.drugindication.exact:({joined})"
+
+
 def drug_query(drug):
     names = [drug] + ALIASES.get(drug, [])
     parts = [f'patient.drug.openfda.generic_name:"{n}" OR patient.drug.medicinalproduct:"{n}"' for n in names]
@@ -125,6 +154,31 @@ def collect_counts(reference, cache_file=CACHE_FILE):
                 "deaths": total(f"{pair} AND seriousnessdeath:1") if a else 0,
                 "monthly": monthly_counts(pair) if a else {},
             }
+
+        # Stage 4: enrich existing cached pairs with new openFDA fields
+        c = cache[row.pair_id]
+        if "suspect" not in c:
+            pair = f"{drug_query(row.drug)} AND {event_query(row.outcome)}"
+            a = c["a"]
+            c["suspect"] = total(f"{pair} AND patient.drug.drugcharacterization:1") if a else 0
+            c["hosp"] = total(f"{pair} AND seriousnesshospitalization:1") if a else 0
+            c["lifethreat"] = total(f"{pair} AND seriousnesslifethreatening:1") if a else 0
+            c["physician"] = total(f"{pair} AND primarysource.qualification:1") if a else 0
+
+            # Patient age (unit 801 = years in FAERS)
+            c["age_known"] = total(f"{pair} AND _exists_:patient.patientonsetage AND patient.patientonsetageunit:801") if a else 0
+            c["age_under40"] = total(f"{pair} AND patient.patientonsetage:[0 TO 39] AND patient.patientonsetageunit:801") if c["age_known"] else 0
+
+            # Number of distinct countries
+            c["n_countries"] = len(get({"search": pair, "count": "occurcountry.exact"}).get("results", [])) if a else 0
+
+            # Confounding by indication (% of drug's reports with a confounding indication)
+            ind_q = indication_query(row.outcome)
+            if ind_q and cache[drug_key]:
+                c["indication_conf"] = total(f"{drug_query(row.drug)} AND {ind_q}")
+            else:
+                c["indication_conf"] = 0
+
         if i % 20 == 0 or i == len(reference):
             cache_file.write_text(json.dumps(cache))
             print(f"  {i}/{len(reference)} pairs")
@@ -180,6 +234,13 @@ def features(row, cache, end):
         "log_n_drug": math.log1p(n_drug),
         "prr": prr, "ror": ror,
         "evans_signal": int(evans),
+        "suspect_pct": 100 * counts.get("suspect", 0) / a if a else 0.0,
+        "indication_pct": 100 * counts.get("indication_conf", 0) / n_drug if n_drug else 0.0,
+        "age_under40_pct": 100 * counts.get("age_under40", 0) / counts["age_known"] if counts.get("age_known", 0) else 0.0,
+        "hosp_pct": 100 * counts.get("hosp", 0) / a if a else 0.0,
+        "lifethreat_pct": 100 * counts.get("lifethreat", 0) / a if a else 0.0,
+        "physician_pct": 100 * counts.get("physician", 0) / a if a else 0.0,
+        "n_countries": counts.get("n_countries", 0),
     }
 
 
