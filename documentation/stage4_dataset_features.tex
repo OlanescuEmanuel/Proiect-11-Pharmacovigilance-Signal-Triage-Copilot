@@ -1,0 +1,58 @@
+% Etapa 4 — trăsături noi din openFDA și EDA (Herman Yanira)
+% Inclus în main.tex, în capitolul „Etapa 4”, cu \input{stage4_dataset_features}
+
+\section{Trăsături noi din openFDA și analiza exploratorie}
+\label{section:stage4_features}
+
+În Etapa 3, toate modelele au atins un ROC-AUC de aproximativ 0.80--0.82 pe OMOP, foarte aproape de ordonarea clasică după ROR. Analiza erorilor a arătat că principala limitare nu este algoritmul, ci informația disponibilă: alarmele false provin frecvent din \emph{confounding by indication} (de exemplu lactuloza administrată în ciroză), iar semnalele ratate apar la medicamente prescrise pacienților cu risc de bază mic (de exemplu triptanii).
+
+Pentru Etapa 4, setul de date a fost extins în \texttt{build\_features.py} cu \textbf{7 trăsături noi} extrase din același API public openFDA, atât pentru OMOP (399 de perechi), cât și pentru testul extern EU-ADR (93 de perechi). Împărțirea datelor rămâne identică cu Etapa 3 (\texttt{split\_stage3}: 239 antrenare / 80 validare / 80 test), pentru o comparație directă între etape.
+
+\subsection{Descrierea trăsăturilor noi}
+Pe lângă cei 10 indicatori din Etapele 2--3, fiecare pereche medicament--reacție primește următoarele 7 trăsături (încărcate uniform de toată echipa prin funcția \texttt{load\_stage4()} din \texttt{evaluate.py}, total 17 trăsături):
+\begin{itemize}
+    \item \texttt{suspect\_pct}: procentul rapoartelor în care medicamentul este marcat ca \emph{suspect} (\texttt{drugcharacterization:1}), nu doar administrat concomitent.
+    \item \texttt{indication\_pct}: procentul din rapoartele medicamentului unde indicația (\texttt{drugindication}) este o afecțiune care poate produce chiar reacția monitorizată (de exemplu ciroză pentru afectare hepatică / sângerare GI), construită specific pentru a capta \emph{confounding by indication}.
+    \item \texttt{age\_under40\_pct}: procentul pacienților sub 40 de ani dintre rapoartele cu vârstă cunoscută (\texttt{patientonsetage}).
+    \item \texttt{hosp\_pct} și \texttt{lifethreat\_pct}: gravitatea defalcată — procentul cazurilor cu spitalizare (\texttt{seriousnesshospitalization}), respectiv care pun viața în pericol (\texttt{seriousnesslifethreatening}).
+    \item \texttt{physician\_pct}: procentul rapoartelor transmise de medici (\texttt{primarysource.qualification:1}), considerat un indicator al calității clinice a raportării.
+    \item \texttt{n\_countries}: numărul de țări distincte (\texttt{occurcountry}) din care a fost raportată perechea medicament--reacție.
+\end{itemize}
+
+De asemenea, în \texttt{evaluate.py} a fost adăugată funcția \texttt{model\_cost()}, care măsoară standardizat dimensiunea fiecărui model serializat (KB), timpul de antrenare (ms) și timpul de predicție per pereche (ms), pentru analiza pe criteriul de mărime și viteză.
+
+\subsection{Analiza exploratorie a trăsăturilor noi (EDA)}
+Tabelul~\ref{tab:stage4Eda} și Figura~\ref{fig:stage4Eda} prezintă distribuția celor 7 trăsături noi pe setul de antrenare (239 de perechi), comparând semnalele reale cu cele nereale.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lrrr}
+\hline
+Trăsătură nouă & Mediana Fals (0) & Mediana Real (1) & Corelație cu eticheta ($r$) \\
+\hline
+\texttt{n\_countries} & 5.00 & 15.00 & \textbf{0.403} \\
+\texttt{age\_under40\_pct} & 8.56 & 10.67 & 0.169 \\
+\texttt{hosp\_pct} & 68.37 & 64.95 & $-0.093$ \\
+\texttt{indication\_pct} & 1.99 & 0.50 & 0.078 \\
+\texttt{lifethreat\_pct} & 9.76 & 11.93 & 0.074 \\
+\texttt{physician\_pct} & 27.11 & 29.90 & $-0.008$ \\
+\texttt{suspect\_pct} & 100.00 & 100.00 & 0.003 \\
+\hline
+\end{tabular}
+\caption{Analiza exploratorie a celor 7 trăsături noi pe setul de antrenare OMOP (239 de perechi).}
+\label{tab:stage4Eda}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage4_eda_new_features.png}
+\caption{Distribuția celor 7 trăsături noi în funcție de etichetă (0 = fals, 1 = semnal real) pe setul de antrenare OMOP.}
+\label{fig:stage4Eda}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{\texttt{n\_countries} aduce cel mai puternic semnal nou} ($r = 0.403$): semnalele reale sunt raportate în mediană în 15 țări, față de doar 5 țări pentru perechile nereale. Consistența geografică funcționează ca un filtru natural împotriva zgomotului local.
+    \item \textbf{\texttt{indication\_pct}, \texttt{age\_under40\_pct} și \texttt{lifethreat\_pct}} oferă informație complementară utilă: mediana \texttt{indication\_pct} este aproape de 4 ori mai mare la perechile nereale (1.99\% față de 0.50\%), confirmând ipoteza confuziei prin indicație.
+    \item \textbf{\texttt{suspect\_pct} și \texttt{physician\_pct} nu separă clasele} ($r \approx 0$). La \texttt{suspect\_pct}, mediana este 100\% în ambele clase (aproape toate rapoartele extrase marchează medicamentul ca suspect); câteva valori ușor peste 100\% apar deoarece baza openFDA a primit rapoarte noi față de numărul total de cazuri $a$ salvat anterior în cache.
+\end{itemize}

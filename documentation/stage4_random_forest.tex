@@ -1,0 +1,105 @@
+% Etapa 4 — Random Forest, Boosting și explicabilitate SHAP (Herman Yanira)
+% Inclus în main.tex, în capitolul „Etapa 4”, cu \input{stage4_rf_boosting}
+% Notebook: software-solution/stage4/random_forest_boosting.ipynb
+
+\section{Rezultate — Random Forest și Boosting (Herman Yanira)}
+\label{section:stage4_rf}
+
+În această etapă, predicția fiecărui model este interpretată ca un \textbf{scor de prioritate (probabilitatea ca perechea să fie o reacție adversă reală)}, folosind pragul de decizie \textbf{0.3} pentru a maximiza recall-ul în procesul de triaj. Pe lângă re-optimizarea modelului Random Forest pe cele 17 trăsături, au fost testate două metode de \emph{boosting}: \texttt{GradientBoostingClassifier} și \texttt{HistGradientBoostingClassifier}.
+
+\subsection{Alegerea hiperparametrilor pe validare}
+Toți hiperparametrii au fost selectați exclusiv pe setul de validare (80 de perechi), după criteriul ROC-AUC:
+\begin{itemize}
+    \item \textbf{Random Forest (Etapa 4):} \texttt{max\_depth = 7}, \texttt{n\_estimators = 100}, \texttt{min\_samples\_leaf = 1} (ROC-AUC validare: 0.705).
+    \item \textbf{GradientBoosting:} \texttt{learning\_rate = 0.1}, \texttt{max\_depth = 4}, \texttt{n\_estimators = 50}, \texttt{subsample = 0.8} (ROC-AUC validare: 0.717).
+    \item \textbf{HistGradientBoosting:} \texttt{learning\_rate = 0.05}, \texttt{max\_depth = 5}, \texttt{min\_samples\_leaf = 20}, \texttt{max\_iter = 150} (ROC-AUC validare: 0.687).
+\end{itemize}
+
+\subsection{Criteriul 1: Performanța pe OMOP și EU-ADR}
+Tabelul~\ref{tab:stage4RfOmop} compară modelele pe setul de test OMOP (80 de perechi, prag 0.3), alături de Random Forest din Etapa 3 și metodele clasice.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\hline
+Metodă & Precision & Recall & F1 & ROC-AUC & PR-AUC & P@10 \\
+\hline
+RF Etapa 3 (10 trăs.) & 0.619 {\scriptsize[.47--.78]} & 0.788 {\scriptsize[.65--.93]} & 0.693 {\scriptsize[.56--.81]} & 0.820 {\scriptsize[.72--.91]} & 0.763 {\scriptsize[.62--.90]} & 0.800 {\scriptsize[.50--1.0]} \\
+\textbf{RF Etapa 4 (17 trăs.)} & 0.636 {\scriptsize[.49--.78]} & \textbf{0.848} {\scriptsize[.73--.97]} & \textbf{0.727} {\scriptsize[.60--.84]} & \textbf{0.880} {\scriptsize[.81--.95]} & \textbf{0.846} {\scriptsize[.74--.94]} & \textbf{1.000} {\scriptsize[.70--1.0]} \\
+GradientBoosting (17 trăs.) & 0.667 {\scriptsize[.50--.83]} & 0.727 {\scriptsize[.57--.87]} & 0.696 {\scriptsize[.56--.81]} & 0.845 {\scriptsize[.76--.93]} & 0.799 {\scriptsize[.67--.91]} & \textbf{1.000} {\scriptsize[.60--1.0]} \\
+HistGradientBoosting (17 trăs.) & 0.628 {\scriptsize[.48--.77]} & 0.818 {\scriptsize[.68--.94]} & 0.711 {\scriptsize[.58--.82]} & 0.845 {\scriptsize[.75--.93]} & 0.825 {\scriptsize[.71--.92]} & \textbf{1.000} {\scriptsize[.70--1.0]} \\
+Regula Evans (baseline) & \textbf{0.733} {\scriptsize[.57--.89]} & 0.667 {\scriptsize[.50--.83]} & 0.698 {\scriptsize[.56--.82]} & 0.748 {\scriptsize[.65--.84]} & 0.626 {\scriptsize[.48--.78]} & 0.733 {\scriptsize[.57--.89]} \\
+Ordonare ROR (baseline) & 0.649 {\scriptsize[.50--.81]} & 0.727 {\scriptsize[.57--.88]} & 0.686 {\scriptsize[.55--.80]} & 0.772 {\scriptsize[.66--.88]} & 0.705 {\scriptsize[.55--.87]} & 0.700 {\scriptsize[.40--1.0]} \\
+\hline
+\end{tabular}}
+\caption{Rezultatele modelelor bazate pe arbori pe setul de test OMOP (80 de perechi, prag 0.3), cu intervale de încredere 95\% (bootstrap).}
+\label{tab:stage4RfOmop}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Îmbunătățire semnificativă statistic față de Etapa 3.} Testul bootstrap pereche (\texttt{compare\_two}) între Random Forest Etapa 4 și Random Forest Etapa 3 arată un câștig clar: diferența de ROC-AUC este $+0.060$ (interval $[+0.002, +0.124]$, mai bun în 98.0\% din re-eșantionări), iar diferența de PR-AUC este $+0.083$ (interval $[+0.015, +0.152]$, mai bun în 99.7\% din re-eșantionări).
+    \item \textbf{Triaj excelent în top 10.} Toate cele trei modele din Etapa 4 ating \textbf{Precision@10 = 1.000} pe testul OMOP (toate primele 10 perechi din listă sunt reacții adverse reale), față de 0.733 pentru Evans și 0.700 pentru ROR.
+\end{itemize}
+
+Pe testul extern \textbf{EU-ADR} (86 de perechi care nu apar în OMOP, Tabelul~\ref{tab:stage4RfEuadr}), modelele generalizează bine și depășesc metodele clasice la ROC-AUC (0.856--0.866 față de 0.844 pentru ROR și 0.789 pentru Evans). \textbf{GradientBoosting} obține cel mai bun compromis pe EU-ADR (ROC-AUC 0.866, Recall 0.972, F1 0.729), în timp ce \textbf{HistGradientBoosting} atinge PR-AUC 0.847 și Precision@10 de 1.000.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\hline
+Metodă & Precision & Recall & F1 & ROC-AUC & PR-AUC & P@10 \\
+\hline
+RF Etapa 4 (17 trăs.) & 0.493 {\scriptsize[.38--.61]} & \textbf{0.972} {\scriptsize[.91--1.0]} & 0.654 {\scriptsize[.54--.75]} & 0.864 {\scriptsize[.78--.94]} & 0.790 {\scriptsize[.65--.92]} & 0.900 {\scriptsize[.70--1.0]} \\
+GradientBoosting (17 trăs.) & 0.583 {\scriptsize[.45--.70]} & \textbf{0.972} {\scriptsize[.91--1.0]} & 0.729 {\scriptsize[.62--.82]} & \textbf{0.866} {\scriptsize[.79--.94]} & 0.820 {\scriptsize[.69--.92]} & 0.900 {\scriptsize[.60--1.0]} \\
+HistGradientBoosting (17 trăs.) & 0.571 {\scriptsize[.44--.70]} & 0.889 {\scriptsize[.77--.97]} & 0.696 {\scriptsize[.57--.80]} & 0.856 {\scriptsize[.76--.93]} & \textbf{0.847} {\scriptsize[.73--.93]} & \textbf{1.000} {\scriptsize[.80--1.0]} \\
+Regula Evans (baseline) & \textbf{0.737} {\scriptsize[.59--.87]} & 0.778 {\scriptsize[.64--.90]} & \textbf{0.757} {\scriptsize[.63--.85]} & 0.789 {\scriptsize[.70--.87]} & 0.666 {\scriptsize[.52--.79]} & 0.737 {\scriptsize[.59--.87]} \\
+Ordonare ROR (baseline) & \textbf{0.737} {\scriptsize[.59--.87]} & 0.778 {\scriptsize[.64--.90]} & \textbf{0.757} {\scriptsize[.63--.85]} & 0.844 {\scriptsize[.76--.92]} & 0.800 {\scriptsize[.67--.91]} & 0.900 {\scriptsize[.60--1.0]} \\
+\hline
+\end{tabular}}
+\caption{Evaluarea pe setul de test extern EU-ADR (86 de perechi, prag 0.3), cu intervale de încredere 95\%.}
+\label{tab:stage4RfEuadr}
+\end{table}
+
+\subsection{Criteriul 2: Dimensiune și viteză}
+Tabelul~\ref{tab:stage4RfCost} prezintă costurile computaționale măsurate prin \texttt{model\_cost()}. \textbf{GradientBoosting} este cel mai compact (112.25 KB — de aproape 4 ori mai mic decât Random Forest Etapa 4) și cel mai rapid la inferență (0.0056 ms/pereche). Toate modelele ocupă sub 0.5 MB și răspund în sub 0.1 ms per pereche, fiind complet potrivite pentru aplicația interactivă.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lrrr}
+\hline
+Model & Dimensiune (KB) & Timp antrenare (ms) & Predicție / pereche (ms) \\
+\hline
+RF Etapa 3 & 271.05 & 303.55 & 0.0965 \\
+RF Etapa 4 & 443.92 & 172.87 & 0.0428 \\
+\textbf{GradientBoosting} & \textbf{112.25} & \textbf{85.96} & \textbf{0.0056} \\
+HistGradientBoosting & 161.85 & 125.59 & 0.0149 \\
+\hline
+\end{tabular}
+\caption{Dimensiunea și viteza modelelor bazate pe arbori (\texttt{model\_cost}).}
+\label{tab:stage4RfCost}
+\end{table}
+
+\subsection{Criteriul 3: Explicabilitate (SHAP)}
+Pentru explicarea deciziilor modelului Random Forest a fost utilizat \texttt{shap.TreeExplainer} (Figura~\ref{fig:stage4RfShap}). Analiza globală confirmă concluziile din EDA: \textbf{\texttt{n\_countries}} este cea mai influentă trăsătură a modelului (valori mari cresc puternic scorul de prioritate), urmată de indicatorii de disproporționalitate (\texttt{log\_ror\_lo}, \texttt{log\_prr}, \texttt{ic}) și de noua trăsătură \textbf{\texttt{indication\_pct}} (locul 5). Trăsăturile \texttt{trend\_12m}, \texttt{serious\_pct} și \texttt{lifethreat\_pct} au impact minim asupra deciziei.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/stage4_rf_shap.png}
+\caption{SHAP Summary Plot (\texttt{TreeExplainer}) pentru Random Forest în Etapa 4: impactul fiecărei trăsături asupra scorului de prioritate.}
+\label{fig:stage4RfShap}
+\end{figure}
+
+\subsection{Exemple de predicții corecte și greșite}
+Pe setul de test OMOP (prag 0.3), pentru Random Forest Etapa 4:
+\begin{itemize}
+    \item \textbf{Corect respinse:} \emph{gatifloxacin} (scor 0.242), \emph{ketotifen} (scor 0.049) și \emph{miconazole} (scor 0.064) pentru afectare hepatică acută — toate au \texttt{indication\_pct} sub 0.3\% și scoruri sub prag.
+    \item \textbf{Alarme false (False Positives):} \emph{lactulose -- afectare hepatică} (scor 0.820, \texttt{indication\_pct} = 6.28\%), \emph{ergotamine -- afectare hepatică} (scor 0.762) și \emph{benzocaine -- afectare hepatică} (scor 0.322). Deși \texttt{indication\_pct} semnalează corect asocierea lactulozei cu patologia hepatică, disproporționalitatea statistică ridicată domină încă scorul final.
+    \item \textbf{Semnale ratate (False Negatives):} \emph{niacin -- afectare hepatică} (scor 0.292), \emph{nortriptyline -- afectare hepatică} (scor 0.270) și \emph{almotriptan -- infarct miocardic} (scor 0.265). Toate trei se află foarte aproape de pragul 0.3, reflectând dificultatea identificării reacțiilor rare sau la pacienți cu risc cardiovascular scăzut.
+\end{itemize}
