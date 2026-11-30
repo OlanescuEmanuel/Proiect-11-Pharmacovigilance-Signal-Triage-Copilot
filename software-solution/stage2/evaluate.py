@@ -47,11 +47,14 @@ DATA = Path(__file__).resolve().parents[2] / "data"
 FEATURES = ["log_a", "log_prr", "log_ror", "log_ror_lo", "ic", "log_chi2",
             "serious_pct", "death_pct", "trend_12m", "log_n_drug"]
 
+# Stage 4 features. suspect_pct is left out: openFDA cannot tie the "suspect" role to OUR drug (it matches
+# reports where ANY drug is suspect), so it is ~100% for every pair and carries no information.
 FEATURES_NEW = [
-    "suspect_pct", "indication_pct", "age_under40_pct",
+    "indication_pct", "age_under40_pct",
     "hosp_pct", "lifethreat_pct", "physician_pct", "n_countries"
 ]
 FEATURES_STAGE4 = FEATURES + FEATURES_NEW
+
 
 def load_split(stage="stage2"):
     """All columns of the pairs, with the split they belong to (train / val / test / unused)."""

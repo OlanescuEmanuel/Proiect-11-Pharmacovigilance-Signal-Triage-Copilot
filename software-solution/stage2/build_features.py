@@ -63,15 +63,18 @@ ALIASES = {
     "thyroxine": ["levothyroxine"],          # EU-ADR; written "levothyroxine" in FAERS (~40x more reports)
 }
 
-# Indications that can themselves cause the outcome (confounding by indication)
+# Stage 4 - indications that can themselves cause the outcome (confounding by indication), e.g. lactulose
+# is given for cirrhosis, which itself causes GI bleeding. All terms checked to exist in FAERS
+# (patient.drug.drugindication; "CIRRHOSIS" and "OESOPHAGEAL VARICES" do not exist as written).
 CONFOUNDING_INDICATIONS = {
     "acute_liver_injury": [
-        "HEPATIC CIRRHOSIS", "CIRRHOSIS", "HEPATITIS B", "HEPATITIS C",
+        "HEPATIC CIRRHOSIS", "CIRRHOSIS ALCOHOLIC", "HEPATITIS B", "HEPATITIS C",
         "CHRONIC HEPATITIS", "HEPATIC ENCEPHALOPATHY", "LIVER DISORDER", "ALCOHOLISM"
     ],
     "upper_gi_bleeding": [
-        "HEPATIC CIRRHOSIS", "CIRRHOSIS", "PEPTIC ULCER", "GASTRIC ULCER",
-        "DUODENAL ULCER", "GASTROINTESTINAL HAEMORRHAGE", "GASTRITIS", "OESOPHAGEAL VARICES"
+        "HEPATIC CIRRHOSIS", "CIRRHOSIS ALCOHOLIC", "PEPTIC ULCER", "GASTRIC ULCER", "DUODENAL ULCER",
+        "GASTROINTESTINAL HAEMORRHAGE", "GASTRITIS", "VARICES OESOPHAGEAL", "OESOPHAGEAL VARICES HAEMORRHAGE",
+        "PORTAL HYPERTENSION"
     ],
     "acute_kidney_injury": [
         "CHRONIC KIDNEY DISEASE", "RENAL FAILURE", "RENAL IMPAIRMENT",
@@ -81,6 +84,17 @@ CONFOUNDING_INDICATIONS = {
         "CORONARY ARTERY DISEASE", "ANGINA PECTORIS", "MYOCARDIAL INFARCTION",
         "ISCHAEMIC HEART DISEASE", "ARTERIOSCLEROSIS", "ATRIAL FIBRILLATION", "HYPERTENSION"
     ],
+    # the 6 EU-ADR outcomes that are not in OMOP (otherwise indication_pct would be 0 for all of them)
+    "anaphylaxis": ["ANAPHYLACTIC REACTION", "HYPERSENSITIVITY", "URTICARIA", "PREMEDICATION",
+                    "ANAPHYLAXIS PROPHYLAXIS"],
+    "aplastic_anaemia": ["APLASTIC ANAEMIA", "MYELODYSPLASTIC SYNDROME", "BONE MARROW FAILURE",
+                         "PAROXYSMAL NOCTURNAL HAEMOGLOBINURIA"],
+    "leukopenia_neutropenia": ["NEUTROPENIA", "FEBRILE NEUTROPENIA", "LEUKOPENIA", "ACUTE MYELOID LEUKAEMIA",
+                               "ACUTE LYMPHOCYTIC LEUKAEMIA"],
+    "rhabdomyolysis": ["SEPSIS", "SEIZURE", "STATUS EPILEPTICUS", "ALCOHOLISM"],
+    "stevens_johnson_syndrome": ["STEVENS-JOHNSON SYNDROME", "TOXIC EPIDERMAL NECROLYSIS", "MYCOPLASMA INFECTION"],
+    "cardiac_valve_fibrosis": ["CARDIAC FAILURE", "CARDIAC FAILURE CONGESTIVE", "MITRAL VALVE INCOMPETENCE",
+                               "AORTIC VALVE STENOSIS", "ATRIAL FIBRILLATION", "HYPERTENSION"],
 }
 
 
@@ -109,7 +123,11 @@ def get(params):
     if API_KEY:
         params = {**params, "api_key": API_KEY}
     for attempt in range(5):
-        response = requests.get(API, params=params, timeout=60)
+        try:
+            response = requests.get(API, params=params, timeout=60)
+        except (requests.Timeout, requests.ConnectionError):  # slow / dropped connection: retry
+            time.sleep(5 * (attempt + 1))
+            continue
         if response.status_code == 404:          # openFDA: nothing matches
             return {"meta": {"results": {"total": 0}}, "results": []}
         if response.status_code == 429 or response.status_code >= 500:   # rate limit / server hiccup: retry
@@ -155,29 +173,33 @@ def collect_counts(reference, cache_file=CACHE_FILE):
                 "monthly": monthly_counts(pair) if a else {},
             }
 
-        # Stage 4: enrich existing cached pairs with new openFDA fields
-        c = cache[row.pair_id]
-        if "suspect" not in c:
+        # Stage 4: new fields, downloaded TOGETHER with their own denominators (a, n_drug), so that every
+        # share has its numerator and denominator from the same FAERS snapshot (FAERS grows between
+        # downloads: the Stage 2 counts are from June 2026). The Stage 2-3 features are not touched.
+        # No "suspect drug" share: openFDA cannot tie the suspect role (drugcharacterization) to OUR drug -
+        # it matches reports where ANY drug is suspect, i.e. almost all of them.
+        if "s4" not in cache[row.pair_id]:
             pair = f"{drug_query(row.drug)} AND {event_query(row.outcome)}"
-            a = c["a"]
-            c["suspect"] = total(f"{pair} AND patient.drug.drugcharacterization:1") if a else 0
-            c["hosp"] = total(f"{pair} AND seriousnesshospitalization:1") if a else 0
-            c["lifethreat"] = total(f"{pair} AND seriousnesslifethreatening:1") if a else 0
-            c["physician"] = total(f"{pair} AND primarysource.qualification:1") if a else 0
-
-            # Patient age (unit 801 = years in FAERS)
-            c["age_known"] = total(f"{pair} AND _exists_:patient.patientonsetage AND patient.patientonsetageunit:801") if a else 0
-            c["age_under40"] = total(f"{pair} AND patient.patientonsetage:[0 TO 39] AND patient.patientonsetageunit:801") if c["age_known"] else 0
-
-            # Number of distinct countries
-            c["n_countries"] = len(get({"search": pair, "count": "occurcountry.exact"}).get("results", [])) if a else 0
-
-            # Confounding by indication (% of drug's reports with a confounding indication)
+            s4_drug_key = f"drug_s4:{row.drug}"
+            if s4_drug_key not in cache:
+                cache[s4_drug_key] = total(drug_query(row.drug))
+            a = total(pair)
             ind_q = indication_query(row.outcome)
-            if ind_q and cache[drug_key]:
-                c["indication_conf"] = total(f"{drug_query(row.drug)} AND {ind_q}")
-            else:
-                c["indication_conf"] = 0
+            years = "patient.patientonsetageunit:801"            # 801 = age given in years
+            cache[row.pair_id]["s4"] = {
+                "a": a,
+                "n_drug": cache[s4_drug_key],
+                "hosp": total(f"{pair} AND seriousnesshospitalization:1") if a else 0,
+                "lifethreat": total(f"{pair} AND seriousnesslifethreatening:1") if a else 0,
+                "physician": total(f"{pair} AND primarysource.qualification:1") if a else 0,
+                "age_known": total(f"{pair} AND _exists_:patient.patientonsetage AND {years}") if a else 0,
+                "age_under40": total(f"{pair} AND patient.patientonsetage:[0 TO 39] AND {years}") if a else 0,
+                "n_countries": len(get({"search": pair, "count": "occurcountry.exact", "limit": 1000})
+                                   .get("results", [])) if a else 0,
+                # % of the drug's reports with an indication that itself causes the outcome (approximate:
+                # openFDA cannot tie the indication to OUR drug either, only to the report)
+                "indication": total(f"{drug_query(row.drug)} AND {ind_q}") if ind_q and cache[s4_drug_key] else 0,
+            }
 
         if i % 20 == 0 or i == len(reference):
             cache_file.write_text(json.dumps(cache))
@@ -234,13 +256,20 @@ def features(row, cache, end):
         "log_n_drug": math.log1p(n_drug),
         "prr": prr, "ror": ror,
         "evans_signal": int(evans),
-        "suspect_pct": 100 * counts.get("suspect", 0) / a if a else 0.0,
-        "indication_pct": 100 * counts.get("indication_conf", 0) / n_drug if n_drug else 0.0,
-        "age_under40_pct": 100 * counts.get("age_under40", 0) / counts["age_known"] if counts.get("age_known", 0) else 0.0,
-        "hosp_pct": 100 * counts.get("hosp", 0) / a if a else 0.0,
-        "lifethreat_pct": 100 * counts.get("lifethreat", 0) / a if a else 0.0,
-        "physician_pct": 100 * counts.get("physician", 0) / a if a else 0.0,
-        "n_countries": counts.get("n_countries", 0),
+        **stage4_features(counts["s4"]),
+    }
+
+
+def stage4_features(s4):
+    """Stage 4 features: each share uses the numerator and denominator of the same (Stage 4) download."""
+    a4, n_drug4, known = s4["a"], s4["n_drug"], s4["age_known"]
+    return {
+        "indication_pct": 100 * s4["indication"] / n_drug4 if n_drug4 else 0.0,
+        "age_under40_pct": 100 * s4["age_under40"] / known if known else 0.0,
+        "hosp_pct": 100 * s4["hosp"] / a4 if a4 else 0.0,
+        "lifethreat_pct": 100 * s4["lifethreat"] / a4 if a4 else 0.0,
+        "physician_pct": 100 * s4["physician"] / a4 if a4 else 0.0,
+        "n_countries": s4["n_countries"],
     }
 
 
