@@ -5,3 +5,4 @@ requests>=2.31
 scikit-learn>=1.4
 pyreadr>=0.5
 seaborn>=0.13
+shap>=0.45
