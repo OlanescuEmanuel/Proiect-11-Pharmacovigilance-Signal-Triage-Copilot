@@ -18,17 +18,18 @@ Punctul de plecare este MLP-ul din Etapa 3 (32 de neuroni, $\alpha = 0.01$, Adam
 \begin{table}[htbp]
 \centering
 \small
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{llc}
 \hline
-Îmbunătățire & Variante & Cel mai bun ROC-AUC validare (medie pe 5 seed-uri) \\
+Îmbunătățire & Variante & Cel mai bun ROC-AUC validare \\
 \hline
 Arhitectură & (8,) / (16,) / \textbf{(32,)} / (64,) / (16, 8) / (32, 16) & 0.696 / 0.697 / \textbf{0.702} / 0.696 / 0.697 / 0.699 \\
 Weight decay $\alpha$ & 0.0001 / 0.01 / \textbf{1} / 10 & 0.691 / 0.691 / \textbf{0.702} / 0.699 \\
 Optimizator & Adam 0.001 / Adam 0.01 / SGD 0.01 / \textbf{SGD 0.1} / L-BFGS & 0.695 / 0.699 / 0.697 / \textbf{0.702} / 0.696 \\
 Pasul B & \textbf{fără} / SMOTE / early stopping / ambele & \textbf{0.702} / 0.697 / 0.698 / 0.702 \\
 \hline
-\end{tabular}
-\caption{Efectul fiecărei îmbunătățiri încercate pentru MLP (cea mai bună configurație din fiecare variantă, pe validare).}
+\end{tabular}}
+\caption{Efectul fiecărei îmbunătățiri încercate pentru MLP: cea mai bună configurație din fiecare variantă, după media ROC-AUC pe validare pe 5 seed-uri.}
 \label{tab:stage4MlpSearch}
 \end{table}
 
@@ -150,7 +151,7 @@ O rețea neurală și un ansamblu care o conține nu au o formulă exactă pentr
 
 \subsection{Exemple de predicții corecte și greșite}
 \begin{itemize}
-    \item \textbf{Corect:} metotrexat și lamivudină $\rightarrow$ afectare hepatică (PRR 3.5 / 5.1, 79 / 61 de țări; scor 1.00) sunt găsite; metenamină $\rightarrow$ afectare renală și ketotifen $\rightarrow$ afectare hepatică (fără disproporționalitate, 4--6 țări; scor 0.01) sunt respinse.
+    \item \textbf{Corect:} metotrexat și lamivudină $\rightarrow$ afectare hepatică (PRR 3.5 / 5.1, 79 / 61 de țări; scor 1.00) sunt găsite; metenamină $\rightarrow$ afectare renală și ketotifen $\rightarrow$ afectare hepatică (PRR 1.2 și 0.4, doar 4--6 țări; scor 0.01) sunt respinse.
     \item \textbf{Semnale ratate:} niacină $\rightarrow$ afectare hepatică (PRR 1.55) și zolmitriptan $\rightarrow$ infarct (PRR 0.86), ambele cu scorul 0.14: problema triptanilor rămâne.
     \item \textbf{Alarme false:} lactuloză $\rightarrow$ afectare hepatică și sângerare digestivă (0.98 și 0.95): confuzia prin indicație rămâne. Pe EU-ADR apare o eroare nouă, tiroxină $\rightarrow$ leucopenie (0.82, față de 0.11 în Etapa 3): PRR 0.99, dar 55 de țări. Numărul de țări măsoară și cât de răspândit este medicamentul, nu doar cât de reală este reacția.
 \end{itemize}
