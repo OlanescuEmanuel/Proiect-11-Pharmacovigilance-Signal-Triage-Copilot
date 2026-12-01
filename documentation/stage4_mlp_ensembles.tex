@@ -1,0 +1,161 @@
+% Etapa 4 — MLP îmbunătățit și ansambluri (voting / stacking) (Otniel-Viorel Iacob)
+% Inclus în main.tex, în capitolul „Etapa 4”, cu \input{stage4_mlp_ensembles}
+% Notebook: software-solution/stage4/mlp_ensembles.ipynb
+
+\section{MLP îmbunătățit și ansambluri (Iacob Otniel-Viorel)}
+\label{section:stage4_mlp}
+
+Punctul de plecare este MLP-ul din Etapa 3 (32 de neuroni, $\alpha = 0.01$, Adam, 10 trăsături; ROC-AUC 0.801 pe testul OMOP), ultimul dintre cele trei modele ale echipei și fără o diferență clară față de ordonarea după ROR. Datele și împărțirea sunt cele din Etapa 3 (239 / 80 / 80), cu cele 16 trăsături ale Etapei 4.
+
+\subsection{Îmbunătățiri încercate și metodologie}
+În Etapa 3, câștigătorul grilei a fost ales după ROC-AUC pe validare cu un singur seed, iar verificarea cu alte seed-uri a arătat că avantajul lui a fost în parte noroc de inițializare. De aceea, acum fiecare configurație este antrenată cu \textbf{5 seed-uri} și comparată după \textbf{media ROC-AUC pe validare}. Căutarea are trei pași, fiecare fixat înainte de rulare:
+\begin{enumerate}
+    \item \textbf{Arhitectura, weight decay și optimizatorul}: 6 arhitecturi (un strat cu 8, 16, 32 sau 64 de neuroni; două straturi (16, 8) și (32, 16)) $\times$ $\alpha \in \{0.0001, 0.01, 1, 10\}$ $\times$ 5 optimizatori (Adam cu rata de învățare 0.001 sau 0.01, SGD cu momentum 0.9 și rata 0.01 sau 0.1, L-BFGS): 120 de configurații, 600 de rețele.
+    \item \textbf{Early stopping} (15\% din train păstrat pentru oprire, răbdare 20 de epoci) și \textbf{SMOTE} \cite{chawla2002} (perechi sintetice pentru clasa minoritară, doar pe datele de antrenare), păstrate doar dacă îmbunătățesc media pe validare.
+    \item \textbf{Ansamblu de MLP-uri}: media probabilităților a 10 rețele cu aceeași configurație și seed-urile 0--9, astfel încât scorul să nu mai depindă de inițializare.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llc}
+\hline
+Îmbunătățire & Variante & Cel mai bun ROC-AUC validare \\
+\hline
+Arhitectură & (8,) / (16,) / \textbf{(32,)} / (64,) / (16, 8) / (32, 16) & 0.696 / 0.697 / \textbf{0.702} / 0.696 / 0.697 / 0.699 \\
+Weight decay $\alpha$ & 0.0001 / 0.01 / \textbf{1} / 10 & 0.691 / 0.691 / \textbf{0.702} / 0.699 \\
+Optimizator & Adam 0.001 / Adam 0.01 / SGD 0.01 / \textbf{SGD 0.1} / L-BFGS & 0.695 / 0.699 / 0.697 / \textbf{0.702} / 0.696 \\
+Pasul B & \textbf{fără} / SMOTE / early stopping / ambele & \textbf{0.702} / 0.697 / 0.698 / 0.702 \\
+\hline
+\end{tabular}}
+\caption{Efectul fiecărei îmbunătățiri încercate pentru MLP: cea mai bună configurație din fiecare variantă, după media ROC-AUC pe validare pe 5 seed-uri.}
+\label{tab:stage4MlpSearch}
+\end{table}
+
+A fost aleasă rețeaua cu \textbf{un strat de 32 de neuroni, $\alpha = 1$, SGD cu momentum și rata de învățare 0.1} (ROC-AUC validare $0.702 \pm 0.006$). Diferențele sunt din nou foarte mici (Tabelul~\ref{tab:stage4MlpSearch}, Figura~\ref{fig:stage4MlpSearch}): primele zece configurații sunt între 0.696 și 0.702, iar optimizatorul și arhitectura schimbă rezultatul cu mai puțin decât zgomotul unei validări pe 80 de perechi. Contează doar regularizarea: rețelele cu $\alpha$ mic memorează train-ul (ROC-AUC $\approx 1.0$) și pierd pe validare; cu 16 trăsături, rețeaua are nevoie de un weight decay mai mare decât în Etapa 3. Nici SMOTE (clasele, 41\% / 59\%, nu sunt puternic dezechilibrate, iar pragul 0.3 face deja corecția), nici early stopping (cele $\approx 36$ de perechi păstrate pentru oprire lipsesc din antrenare) nu ajută. Pragul de decizie rămâne pragul comun al echipei, 0.3.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage4_mlp_search.png}
+\caption{Căutarea pentru MLP (media ROC-AUC pe validare, 5 seed-uri): optimizator $\times$ $\alpha$ (stânga), arhitectura (centru) și supra-învățarea: ROC-AUC pe train față de validare, culoarea fiind $\alpha$ (dreapta).}
+\label{fig:stage4MlpSearch}
+\end{figure}
+
+Pentru ansambluri au fost combinate cele trei modele ale Etapei 4, cu hiperparametrii aleși de fiecare autor pe validare (LR: L1, $C = 0.1$; RF: 200 de arbori, adâncime nelimitată; MLP: ansamblul de mai sus): \textbf{voting} (media probabilităților celor trei modele și a fiecărei perechi de modele) și \textbf{stacking} \cite{wolpert1992} (un meta-model Logistic Regression antrenat pe predicțiile \textit{out-of-fold} ale celor trei, din validare încrucișată în 5 părți pe train). Combinația a fost aleasă tot pe validare: \textbf{votul LR + RF + MLP} (0.712, față de 0.708 pentru LR, RF și stacking).
+
+\subsection{Criteriul 1: performanța}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\hline
+Metodă & Precision & Recall & F1 & ROC-AUC & PR-AUC & P@10 \\
+\hline
+MLP Etapa 3 (10 trăsături) & 0.60 {\scriptsize[.46--.76]} & 0.79 {\scriptsize[.65--.93]} & 0.68 {\scriptsize[.56--.80]} & 0.80 {\scriptsize[.70--.89]} & 0.70 {\scriptsize[.55--.87]} & 0.70 {\scriptsize[.40--1.0]} \\
+MLP Etapa 4, o rețea (seed 42) & 0.56 {\scriptsize[.41--.70]} & 0.76 {\scriptsize[.61--.90]} & 0.64 {\scriptsize[.51--.76]} & 0.80 {\scriptsize[.70--.89]} & 0.76 {\scriptsize[.63--.88]} & \textbf{1.00} {\scriptsize[.60--1.0]} \\
+MLP Etapa 4 (ansamblu de 10) & 0.63 {\scriptsize[.49--.78]} & 0.79 {\scriptsize[.65--.92]} & 0.70 {\scriptsize[.57--.81]} & 0.81 {\scriptsize[.72--.90]} & 0.77 {\scriptsize[.64--.89]} & \textbf{1.00} {\scriptsize[.60--1.0]} \\
+\hline
+LR Etapa 4 & 0.56 {\scriptsize[.43--.70]} & \textbf{0.88} {\scriptsize[.76--1.0]} & 0.68 {\scriptsize[.56--.80]} & 0.83 {\scriptsize[.73--.92]} & 0.79 {\scriptsize[.66--.92]} & 0.80 {\scriptsize[.50--1.0]} \\
+RF Etapa 4 & 0.61 {\scriptsize[.47--.76]} & 0.85 {\scriptsize[.72--.97]} & 0.71 {\scriptsize[.59--.82]} & \textbf{0.85} {\scriptsize[.77--.93]} & \textbf{0.81} {\scriptsize[.69--.92]} & \textbf{1.00} {\scriptsize[.60--1.0]} \\
+Voting LR + RF + MLP & 0.62 {\scriptsize[.48--.77]} & 0.85 {\scriptsize[.73--.97]} & 0.72 {\scriptsize[.59--.83]} & \textbf{0.85} {\scriptsize[.76--.93]} & 0.80 {\scriptsize[.67--.92]} & 0.90 {\scriptsize[.60--1.0]} \\
+Stacking LR + RF + MLP & 0.65 {\scriptsize[.51--.80]} & 0.85 {\scriptsize[.73--.97]} & \textbf{0.74} {\scriptsize[.62--.85]} & 0.84 {\scriptsize[.75--.92]} & 0.79 {\scriptsize[.66--.91]} & 0.90 {\scriptsize[.60--1.0]} \\
+\hline
+Regula Evans & \textbf{0.73} {\scriptsize[.57--.89]} & 0.67 {\scriptsize[.50--.83]} & 0.70 {\scriptsize[.56--.82]} & 0.75 {\scriptsize[.65--.84]} & 0.63 {\scriptsize[.48--.78]} & 0.73 {\scriptsize[.57--.89]} \\
+Ordonare după ROR & 0.65 {\scriptsize[.50--.81]} & 0.73 {\scriptsize[.57--.88]} & 0.69 {\scriptsize[.55--.80]} & 0.77 {\scriptsize[.66--.88]} & 0.71 {\scriptsize[.55--.87]} & 0.70 {\scriptsize[.40--1.0]} \\
+\hline
+\end{tabular}}
+\caption{MLP și ansamblurile Etapei 4 pe testul OMOP (80 de perechi, prag 0.3), cu intervale de încredere 95\%. LR și RF sunt reantrenate în același notebook, cu configurațiile colegilor (aceleași valori ca în secțiunile lor).}
+\label{tab:stage4MlpTest}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lccc}
+\hline
+Diferență de ROC-AUC & Test OMOP (80) & EU-ADR (86) & EU-ADR, reacții noi (54) \\
+\hline
+MLP Etapa 4 $-$ MLP Etapa 3 & $+0.012$ {\scriptsize[$-.043$, $+.070$]} & $\mathbf{+0.072}$ {\scriptsize[$+.012$, $+.139$]} & $+0.064$ {\scriptsize[$-.025$, $+.162$]} \\
+MLP Etapa 4 $-$ ROR & $+0.041$ {\scriptsize[$-.038$, $+.130$]} & $+0.039$ {\scriptsize[$-.025$, $+.106$]} & $+0.040$ {\scriptsize[$-.054$, $+.142$]} \\
+ansamblu de 10 $-$ o rețea & $+0.018$ {\scriptsize[$-.005$, $+.042$]} & & \\
+\hline
+Voting $-$ ROR & $\mathbf{+0.074}$ {\scriptsize[$+.007$, $+.149$]} & $+0.038$ {\scriptsize[$-.020$, $+.092$]} & $+0.026$ {\scriptsize[$-.059$, $+.118$]} \\
+Voting $-$ Evans & $\mathbf{+0.097}$ {\scriptsize[$+.026$, $+.173$]} & & \\
+Voting $-$ MLP Etapa 4 & $\mathbf{+0.032}$ {\scriptsize[$+.001$, $+.066$]} & & \\
+Voting $-$ RF Etapa 4 & $-0.007$ {\scriptsize[$-.043$, $+.024$]} & $+0.000$ {\scriptsize[$-.041$, $+.031$]} & \\
+Voting $-$ LR Etapa 4 & $+0.014$ {\scriptsize[$-.032$, $+.061$]} & & \\
+Stacking $-$ Voting & $-0.008$ {\scriptsize[$-.023$, $+.002$]} & & \\
+\hline
+\end{tabular}
+\caption{Testul bootstrap pereche (\texttt{compare\_two}) pentru MLP și ansambluri: diferența de ROC-AUC și intervalul de încredere 95\% (îngroșat: semnificativ).}
+\label{tab:stage4MlpPaired}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{MLP Etapa 4} (Tabelul~\ref{tab:stage4MlpTest}): ROC-AUC 0.801 $\rightarrow$ \textbf{0.813}, PR-AUC 0.698 $\rightarrow$ \textbf{0.773}, Precision@10 0.7 $\rightarrow$ 1.0; la pragul 0.3 găsește tot 26 din 33 de semnale, cu 15 alarme false în loc de 17. Nicio diferență nu este însă semnificativă statistic (Tabelul~\ref{tab:stage4MlpPaired}): spre deosebire de LR și RF, MLP \textbf{nu} trece pragul de semnificație față de ROR pe OMOP.
+    \item \textbf{Căutarea hiperparametrilor nu a adus un câștig măsurabil.} Configurația Etapei 3 pusă pe 16 trăsături, cea mai slabă dintre variante pe validare (0.659), are pe test 0.827, peste configurația aleasă; validarea și testul, de câte 80 de perechi, nu sunt de acord la diferențe de 0.01--0.03. Câștigul vine din \textbf{trăsăturile noi} (PR-AUC 0.77--0.79 pentru toate variantele cu 16 trăsături). Raportăm modelul ales după regula fixată dinainte.
+    \item \textbf{Ansamblul de seed-uri} este mai bun decât o singură rețea în 95\% din re-eșantionări (+0.018) și are exact rezultatul mediu al configurației: o rețea singură dă, în funcție de seed, 0.797--0.821 pe test, iar ansamblul 0.813.
+    \item \textbf{EU-ADR:} ROC-AUC 0.812 $\rightarrow$ \textbf{0.883} pe cele 86 de perechi, singura îmbunătățire semnificativă a MLP ($+0.072$ $[+0.012, +0.139]$), și 0.821 $\rightarrow$ 0.885 pe reacțiile noi; PR-AUC 0.882. Față de ROR, direcția s-a inversat (Etapa 3: $-0.032$; acum $+0.039$, nesemnificativ). Pe EU-ADR, MLP este la egalitate cu cele mai bune modele ale echipei (RF 0.881, LR 0.862).
+    \item \textbf{Votul LR + RF + MLP} (ROC-AUC 0.845) este semnificativ mai bun decât ROR, regula Evans și MLP singur, dar \textbf{nu decât Random Forest} ($-0.007$) sau Logistic Regression ($+0.014$) singure; pe EU-ADR este egal cu RF (0.882). Stacking-ul nu depășește votul ($-0.008$), dar are cel mai bun F1 la pragul 0.3 (0.737). Modelele echipei ordonează perechile aproape la fel și greșesc pe aceleași perechi, deci media lor are puțin de corectat; câștigul este \textbf{robustețea} (votul nu este cel mai slab model pe niciun set de test), nu performanța (Figura~\ref{fig:stage4EnsembleRoc}).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage4_ensemble_roc.png}
+\caption{Curbele ROC ale modelelor și ansamblurilor Etapei 4 pe testul OMOP (stânga) și pe testul extern EU-ADR (dreapta).}
+\label{fig:stage4EnsembleRoc}
+\end{figure}
+
+\subsection{Criteriul 2: dimensiune și viteză}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lcccc}
+\hline
+Model & Mărime & Antrenare & Predicție / pereche & ROC-AUC test \\
+\hline
+MLP Etapa 3 (o rețea, 10 trăsături) & 30 KB & 150 ms & 0.002 ms & 0.801 \\
+MLP Etapa 4, o rețea & 23 KB & 23 ms & 0.002 ms & 0.795 \\
+MLP Etapa 4 (ansamblu de 10) & 233 KB & 0.33 s & 0.03 ms & 0.813 \\
+Voting LR + RF + MLP & 1\,418 KB & 0.58 s & 0.07 ms & 0.845 \\
+Stacking LR + RF + MLP & 1\,419 KB & 4.6 s & 0.07 ms & 0.837 \\
+\hline
+\end{tabular}
+\caption{Mărimea și viteza modelelor (\texttt{model\_cost}): mărimea modelului salvat, timpul de antrenare pe cele 239 de perechi și timpul de predicție pe pereche.}
+\label{tab:stage4MlpCost}
+\end{table}
+
+Ansamblul de 10 rețele costă de 10 ori mai mult decât o rețea, iar ansamblurile LR + RF + MLP au 1.4~MB, dominate de Random Forest (Tabelul~\ref{tab:stage4MlpCost}); stacking-ul se antrenează de 8 ori mai lent decât votul, pentru că fiecare model este antrenat de 6 ori (5 pentru validarea încrucișată și o dată pe tot train-ul). Toate predicțiile durează sub 0.1~ms pe pereche, neglijabil față de colectarea datelor din openFDA (secunde pe pereche). Mărimea și viteza nu decid deci între modele; contează însă complexitatea de întreținere: votul înseamnă 12 modele de reantrenat și versionat.
+
+\subsection{Criteriul 3: explicabilitate (KernelSHAP)}
+O rețea neurală și un ansamblu care o conține nu au o formulă exactă pentru valorile SHAP, ca modelele liniare sau cele cu arbori, așa că am folosit \textbf{KernelSHAP} \cite{lundberg2017}: pentru o pereche, submulțimi aleatoare de trăsături sunt înlocuite cu valori dintr-un set de fundal (50 de perechi din train), iar o regresie liniară ponderată estimează contribuția fiecărei trăsături la scor (în log-odds, aceeași unitate ca SHAP-ul exact al LR). Am preferat KernelSHAP lui LIME pentru că dă valori comparabile direct cu SHAP-ul celorlalte modele, respectă aditivitatea și nu depinde de lățimea unui nucleu ales arbitrar. \textbf{Verificare:} aplicat pe Logistic Regression, KernelSHAP reproduce valorile exacte (corelație 0.998, eroare maximă 0.13 log-odds), iar pentru MLP contribuțiile se adună exact la scorul modelului.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage4_mlp_shap.png}
+\caption{KernelSHAP pentru MLP Etapa 4 pe testul OMOP (stânga; culoarea arată valoarea trăsăturii) și importanța globală (|SHAP| mediu) pentru MLP, votul LR + RF + MLP și Logistic Regression (SHAP exact) (dreapta).}
+\label{fig:stage4MlpShap}
+\end{figure}
+
+\begin{itemize}
+    \item MLP se bazează în primul rând pe \textbf{numărul de țări} (|SHAP| mediu 0.77), apoi pe trend (0.33) și pe disproporționalitate, \textbf{împărțită între trăsăturile corelate} (PRR 0.24, ROR 0.23, $\chi^2$ 0.21, IC 0.14), în timp ce LR (L1) păstrează doar PRR (Figura~\ref{fig:stage4MlpShap}).
+    \item Rețeaua folosește și trăsăturile noi eliminate de LR: vârsta sub 40 de ani (0.24), procentul de rapoarte de la medici (0.16) și indicația (0.16). Pentru lactuloză $\rightarrow$ ficat, indicația lucrează în direcția corectă ($-0.38$), dar este acoperită de numărul de țări ($+2.24$).
+    \item Explicațiile locale sunt intuitive: metotrexat $\rightarrow$ ficat (scor 1.00) este explicat în principal de cele 79 de țări ($+4.63$), almotriptan $\rightarrow$ infarct (0.22, semnal ratat) de puținele țări ($-0.43$) și de PRR sub 1, iar ergotamină $\rightarrow$ ficat (alarmă falsă, 0.89) de procentul de decese ($+0.96$), calculat pe doar 25 de rapoarte.
+    \item \textbf{Limite:} KernelSHAP este o aproximare, durează aproximativ 0.1~s pe pereche pentru MLP și 0.3~s pentru vot (față de microsecunde pentru formula exactă a LR), presupune trăsături independente (cu trăsături corelate peste 0.95, împărțirea contribuției între PRR, ROR și $\chi^2$ este parțial arbitrară), iar o explicație cu 16 contribuții este mai greu de citit decât cele 4 ale Logistic Regression.
+\end{itemize}
+
+\subsection{Exemple de predicții corecte și greșite}
+\begin{itemize}
+    \item \textbf{Corect:} metotrexat și lamivudină $\rightarrow$ afectare hepatică (PRR 3.5 / 5.1, 79 / 61 de țări; scor 1.00) sunt găsite; metenamină $\rightarrow$ afectare renală și ketotifen $\rightarrow$ afectare hepatică (PRR 1.2 și 0.4, doar 4--6 țări; scor 0.01) sunt respinse.
+    \item \textbf{Semnale ratate:} niacină $\rightarrow$ afectare hepatică (PRR 1.55) și zolmitriptan $\rightarrow$ infarct (PRR 0.86), ambele cu scorul 0.14: problema triptanilor rămâne.
+    \item \textbf{Alarme false:} lactuloză $\rightarrow$ afectare hepatică și sângerare digestivă (0.98 și 0.95): confuzia prin indicație rămâne. Pe EU-ADR apare o eroare nouă, tiroxină $\rightarrow$ leucopenie (0.82, față de 0.11 în Etapa 3): PRR 0.99, dar 55 de țări. Numărul de țări măsoară și cât de răspândit este medicamentul, nu doar cât de reală este reacția.
+\end{itemize}
+Față de Etapa 3, 10 perechi de test își schimbă decizia la pragul 0.3: 6 corectate (4 alarme false eliminate și 2 semnale găsite, între care interferon beta-1a, raportat din 38 de țări) și 4 stricate, deci un bilanț net de +2 perechi.
+
+\subsection{Concluzie}
+MLP îmbunătățit (16 trăsături, $\alpha = 1$, SGD, media a 10 rețele) își îmbunătățește ordonarea pe OMOP (0.801 $\rightarrow$ 0.813, nesemnificativ) și semnificativ pe EU-ADR (0.812 $\rightarrow$ 0.883). Câștigul vine din trăsăturile noi și din ansamblul de seed-uri; arhitectura, optimizatorul, early stopping și SMOTE nu au ajutat. Votul LR + RF + MLP este robust și semnificativ mai bun decât metodele clasice, dar nu depășește Random Forest sau Logistic Regression singure. \textbf{Recomandare pentru comparația finală:} MLP nu este un candidat bun pentru aplicație (fără avantaj de performanță pe OMOP, mai mare, explicabil doar aproximativ și cu scoruri extreme pe greșeli), iar complexitatea votului nu este justificată de un câștig măsurabil; alegerea rămâne între Logistic Regression și Random Forest.
