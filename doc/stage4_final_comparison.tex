@@ -1,0 +1,138 @@
+% Etapa 4 — comparația finală pe cele trei criterii și alegerea modelului pentru aplicație (Otniel-Viorel Iacob)
+% Inclus în main.tex, în capitolul „Etapa 4”, cu \input{stage4_final_comparison}
+% Notebook: app/stage4/final_comparison.ipynb
+
+\section{Comparația finală și alegerea modelului pentru aplicație (Iacob Otniel-Viorel)}
+\label{section:stage4_final}
+
+Modelele finale ale Etapei 4 (Secțiunile~\ref{section:stage4_lr}, \ref{section:stage4_rf} și \ref{section:stage4_mlp}) au fost reantrenate în același notebook, cu hiperparametrii aleși de fiecare autor pe validare (fără re-optimizare), și comparate pe aceleași perechi și cu aceleași metode statistice. Reantrenate, ele reproduc exact rezultatele din secțiunile individuale. Pe lângă testul OMOP (80 de perechi) și testul extern EU-ADR (86), folosim și \textbf{reuniunea lor (166 de perechi)}: niciuna nu a fost folosită la antrenare sau la alegerea hiperparametrilor, iar un test de două ori mai mare îngustează intervalele de încredere.
+
+\textbf{Regula de decizie, fixată înainte de a privi rezultatele:} modelele sunt ordonate după simplitate (mărime, explicații exacte, număr de trăsături): LR, RF, GradientBoosting, HistGradientBoosting, MLP, vot, stacking. Este ales \textbf{cel mai simplu model}, cu excepția cazului în care unul mai complex are un ROC-AUC \textbf{semnificativ mai mare} pe cele 166 de perechi (testul bootstrap pereche, interval 95\% peste 0). Pentru expertul în farmacovigilență, explicația „de ce a fost prioritizat semnalul” face parte din rezultat, iar un model mai complex trebuie să-și justifice costul.
+
+\subsection{Criteriul 1: performanța}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\hline
+ & \multicolumn{4}{c}{ROC-AUC} & \multicolumn{2}{c}{OMOP + EU-ADR (166)} \\
+Metodă & Validare & Test OMOP & EU-ADR & OMOP + EU-ADR & PR-AUC & F1 (prag 0.3) \\
+\hline
+Logistic Regression & 0.708 & 0.832 & 0.862 & 0.834 {\scriptsize[.76--.89]} & 0.806 {\scriptsize[.72--.88]} & 0.660 {\scriptsize[.58--.73]} \\
+Random Forest & 0.708 & \textbf{0.852} & 0.881 & \textbf{0.860} {\scriptsize[.80--.91]} & 0.828 {\scriptsize[.74--.89]} & 0.708 {\scriptsize[.63--.78]} \\
+GradientBoosting & 0.707 & 0.845 & 0.865 & 0.847 {\scriptsize[.78--.90]} & 0.812 {\scriptsize[.72--.88]} & \textbf{0.742} {\scriptsize[.66--.81]} \\
+HistGradientBoosting & 0.690 & 0.838 & 0.861 & 0.844 {\scriptsize[.78--.90]} & 0.828 {\scriptsize[.75--.89]} & 0.724 {\scriptsize[.64--.80]} \\
+MLP (media a 10 rețele) & 0.694 & 0.813 & \textbf{0.883} & 0.850 {\scriptsize[.79--.90]} & \textbf{0.835} {\scriptsize[.76--.89]} & 0.728 {\scriptsize[.65--.80]} \\
+Vot LR + RF + MLP & \textbf{0.712} & 0.845 & 0.882 & 0.857 {\scriptsize[.80--.91]} & 0.827 {\scriptsize[.75--.89]} & 0.717 {\scriptsize[.64--.79]} \\
+Stacking LR + RF + MLP & 0.708 & 0.837 & 0.882 & 0.857 {\scriptsize[.80--.91]} & 0.829 {\scriptsize[.75--.89]} & 0.735 {\scriptsize[.65--.81]} \\
+\hline
+Ordonare după ROR & -- & 0.772 & 0.844 & 0.811 {\scriptsize[.74--.87]} & 0.759 {\scriptsize[.66--.85]} & 0.722 {\scriptsize[.63--.80]} \\
+Regula Evans & -- & 0.748 & 0.789 & 0.770 {\scriptsize[.70--.83]} & 0.647 {\scriptsize[.54--.74]} & 0.730 {\scriptsize[.63--.81]} \\
+\hline
+\end{tabular}}
+\caption{Modelele finale ale Etapei 4 pe toate seturile de test, cu intervale de încredere 95\% (bootstrap) pe reuniunea testului OMOP cu EU-ADR. Toate modelele au Precision@10 = 1.0 pe cele 166 de perechi.}
+\label{tab:stage4Final}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lccc}
+\hline
+Diferență de ROC-AUC & Test OMOP (80) & EU-ADR (86) & OMOP + EU-ADR (166) \\
+\hline
+RF $-$ LR & $+0.021$ {\scriptsize[$-.04$, $+.09$]} & $+0.019$ {\scriptsize[$-.03$, $+.09$]} & $+0.026$ {\scriptsize[$-.01$, $+.07$]} \\
+GradientBoosting $-$ LR & $+0.014$ {\scriptsize[$-.07$, $+.09$]} & $+0.003$ {\scriptsize[$-.05$, $+.08$]} & $+0.013$ {\scriptsize[$-.03$, $+.06$]} \\
+Vot $-$ LR & $+0.014$ {\scriptsize[$-.03$, $+.06$]} & $+0.019$ {\scriptsize[$-.01$, $+.05$]} & $+0.023$ {\scriptsize[$-.00$, $+.05$]} \\
+Vot $-$ RF & $-0.007$ {\scriptsize[$-.04$, $+.02$]} & $+0.000$ {\scriptsize[$-.04$, $+.03$]} & $-0.004$ {\scriptsize[$-.03$, $+.02$]} \\
+\hline
+LR $-$ ROR & $\mathbf{+0.060}$ {\scriptsize[$+.00$, $+.13$]} & $+0.018$ {\scriptsize[$-.04$, $+.08$]} & $+0.023$ {\scriptsize[$-.03$, $+.07$]} \\
+RF $-$ ROR & $\mathbf{+0.081}$ {\scriptsize[$+.00$, $+.17$]} & $+0.037$ {\scriptsize[$-.03$, $+.11$]} & $+0.049$ {\scriptsize[$-.00$, $+.11$]} \\
+Vot $-$ ROR & $\mathbf{+0.074}$ {\scriptsize[$+.01$, $+.15$]} & $+0.038$ {\scriptsize[$-.02$, $+.09$]} & $\mathbf{+0.046}$ {\scriptsize[$+.00$, $+.09$]} \\
+LR $-$ Evans & $\mathbf{+0.083}$ {\scriptsize[$+.01$, $+.16$]} & $+0.073$ {\scriptsize[$-.01$, $+.16$]} & $\mathbf{+0.064}$ {\scriptsize[$+.01$, $+.12$]} \\
+RF $-$ Evans & $\mathbf{+0.104}$ {\scriptsize[$+.02$, $+.19$]} & $\mathbf{+0.092}$ {\scriptsize[$+.02$, $+.16$]} & $\mathbf{+0.091}$ {\scriptsize[$+.04$, $+.15$]} \\
+\hline
+\end{tabular}
+\caption{Testul bootstrap pereche între modelele finale: diferența de ROC-AUC și intervalul de încredere 95\% (îngroșat: semnificativ).}
+\label{tab:stage4FinalPaired}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Toate modelele echipei ordonează mai bine decât metodele clasice} (Tabelul~\ref{tab:stage4Final}): ROC-AUC 0.834--0.860 pe cele 166 de perechi, față de 0.811 pentru ROR și 0.770 pentru regula Evans; față de regula Evans, toate diferențele sunt semnificative.
+    \item \textbf{Niciun model al echipei nu este semnificativ mai bun decât altul}: pe 166 de perechi, toate cele 21 de diferențe dintre modele au intervale care conțin 0 (Tabelul~\ref{tab:stage4FinalPaired}). Cel mai mare avantaj este RF față de LR, $+0.026$ $[-0.01, +0.07]$. Clasamentul se schimbă de la un set la altul: RF este primul pe OMOP, MLP pe EU-ADR, iar pe validare primele cinci modele sunt în 0.004.
+    \item \textbf{Față de ordonarea după ROR, câștigul este mai mic decât pe testul OMOP singur}: pe 166 de perechi doar votul și stacking-ul sunt semnificative ($+0.046$), RF este la limită ($+0.049$ $[-0.00, +0.11]$), iar LR nu ($+0.023$). Singura diferență semnificativă între modele apare la PR-AUC, votul față de LR ($+0.021$ $[+0.00, +0.04]$), la limită.
+    \item \textbf{Stabilitate:} reantrenat cu seed-urile 0--9, RF obține 0.866--0.878 pe testul OMOP (seed-ul 42 al autoarei, 0.852, este sub toate) și 0.863--0.870 pe 166 de perechi: avantajul real al RF față de LR este probabil de 0.03--0.04, tot de ordinul lățimii intervalelor. GradientBoosting variază între 0.830 și 0.857, iar ansamblul MLP doar cu $\pm 0.003$.
+    \item \textbf{Modelele greșesc pe aceleași perechi:} scorurile au corelații Spearman de 0.83--0.96, iar 26 dintre cele 166 de perechi sunt greșite la pragul 0.3 de toate cele patru modele de bază (LR, RF, GradientBoosting, MLP), în principal \emph{confounding by indication} (lactuloză) și semnale cu PRR sub 1 (triptani). Aceste erori vin din informația disponibilă în openFDA, nu din algoritm, ceea ce explică de ce ansamblurile nu depășesc RF.
+\end{itemize}
+
+\subsection{Criteriul 2: dimensiune și viteză}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lrrrcc}
+\hline
+Model & Mărime & Antrenare & Predicție & Trăsături & Modele \\
+ & & & / pereche & folosite & componente \\
+\hline
+Logistic Regression & \textbf{1.9 KB} & 0.4 s & 0.017 ms & \textbf{4} & 1 \\
+Random Forest & 1\,162 KB & 1.0 s & 0.256 ms & 16 & 200 \\
+GradientBoosting & 420 KB & 1.3 s & 0.033 ms & 16 & 200 \\
+HistGradientBoosting & 164 KB & 0.8 s & 0.102 ms & 16 & 150 \\
+MLP (media a 10 rețele) & 233 KB & 2.4 s & 0.178 ms & 16 & 10 \\
+Vot LR + RF + MLP & 1\,418 KB & 3.7 s & 0.445 ms & 16 & 212 \\
+Stacking LR + RF + MLP & 1\,419 KB & 32 s & 0.314 ms & 16 & 212 \\
+\hline
+\end{tabular}
+\caption{Dimensiunea și viteza modelelor finale (\texttt{model\_cost}) și trăsăturile de care au nevoie la predicție.}
+\label{tab:stage4FinalCost}
+\end{table}
+
+Predicția nu decide între modele: toate răspund în sub 0.5~ms pe pereche, neglijabil față de colectarea datelor din openFDA (secunde pe pereche). Timpii au fost măsurați pe alt calculator decât în secțiunile autorilor și depind de încărcarea lui; contează raporturile dintre modele. Diferențele care contează pentru aplicație sunt altele (Tabelul~\ref{tab:stage4FinalCost}): LR este de 600--770 de ori mai mic decât RF și ansamblurile, are nevoie doar de 4 dintre cele 16 trăsături (7 interogări openFDA pe pereche în loc de 12, Secțiunea~\ref{section:stage4_lr}) și este un singur model de reantrenat și versionat, față de 212 pentru vot.
+
+\subsection{Criteriul 3: explicabilitate}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{llccc}
+\hline
+Model & Metoda SHAP & Timp / & Trăsături & Ponderea \\
+ & & explicație & pentru 80\% & primelor 3 \\
+\hline
+Logistic Regression & exactă (formula liniară) & \textbf{0.2 ms} & \textbf{2} & \textbf{98\%} \\
+Random Forest & exactă (\texttt{TreeExplainer}) & 3.4 ms & 8 & 34\% \\
+GradientBoosting & exactă (\texttt{TreeExplainer}) & 1.0 ms & 8 & 36\% \\
+HistGradientBoosting & exactă (\texttt{TreeExplainer}) & 1.9 ms & 8 & 34\% \\
+MLP (media a 10 rețele) & aproximativă (KernelSHAP) & 200 ms & 6 & 46\% \\
+Vot LR + RF + MLP & aproximativă (KernelSHAP) & 585 ms & 6 & 53\% \\
+Stacking LR + RF + MLP & aproximativă (KernelSHAP) & 647 ms & 6 & 51\% \\
+\hline
+\end{tabular}
+\caption{Explicabilitatea modelelor finale, pe aceleași 20 de perechi de test: metoda SHAP, timpul unei explicații, numărul de trăsături necesare pentru 80\% din explicația unei perechi (mediana) și ponderea primelor 3 trăsături în importanța globală.}
+\label{tab:stage4FinalExpl}
+\end{table}
+
+Aplicația arată expertului de ce a fost prioritizat un semnal (contribuția fiecărei trăsături, calculată în \texttt{real\_model.py}). Ca măsură a lungimii unei explicații, am numărat câte trăsături acoperă 80\% din suma contribuțiilor absolute ale unei perechi (Tabelul~\ref{tab:stage4FinalExpl}). \textbf{LR are cea mai scurtă explicație}: 2 trăsături (PRR și numărul de țări au 98\% din importanță), exactă și instantanee, iar formula este cea folosită deja de aplicație. Modelele cu arbori au tot explicații exacte, dar împrăștiate pe 8 trăsături, cu disproporționalitatea împărțită între $\chi^2$, ROR, IC și PRR (corelate peste 0.95). MLP și ansamblurile au doar explicații aproximative, de 60--190 de ori mai lente decât ale RF. Toate modelele sunt însă de acord asupra trăsăturii principale, \textbf{numărul de țări} (primul loc pentru RF, GradientBoosting și MLP, al doilea pentru LR): explicațiile spun aceeași poveste, dar LR o spune cel mai scurt.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage4_final_comparison.png}
+\caption{Cele trei criterii: ROC-AUC cu intervale 95\% pe testul OMOP, EU-ADR și reuniunea lor (stânga), ROC-AUC pe 166 de perechi față de mărimea modelului (centru) și lungimea explicației unei perechi (dreapta).}
+\label{fig:stage4Final}
+\end{figure}
+
+\subsection{Modelul ales și concluziile Etapei 4}
+Aplicând regula fixată dinainte, niciun model mai complex nu este semnificativ mai bun decât LR, deci \textbf{modelul ales pentru aplicație (Etapa 5) este Logistic Regression din Etapa 4} (standardizare + L1, $C = 0.1$, 16 trăsături, din care 4 folosite; Figura~\ref{fig:stage4Final}):
+\begin{enumerate}
+    \item \textbf{performanță:} la nivelul celorlalte modele în limita preciziei măsurătorii, semnificativ peste regula Evans și peste ordonarea după ROR pe testul OMOP;
+    \item \textbf{dimensiune și viteză:} cel mai mic model, cu cele mai puține date de descărcat pentru o pereche nouă;
+    \item \textbf{explicabilitate:} SHAP exact, cu explicații de 2 trăsături, folosind formula deja integrată în aplicație; trecerea în aplicație înseamnă doar reantrenarea pe 16 trăsături.
+\end{enumerate}
+
+\textbf{Ce pierdem prin această alegere:} pe 166 de perechi, câștigul probabil al unui model mai complex este de aproximativ 0.02--0.03 ROC-AUC (RF, vot), nedemonstrat statistic; pe toate cele 166 de perechi LR nu este semnificativ mai bun decât ordonarea după ROR, iar la pragul 0.3 are precizia cea mai mică (0.52), deci pragurile benzilor de prioritate din aplicație trebuie alese din nou pe validare. Aceste limite sunt acceptabile deoarece, în aplicație, scorul modelului este doar o componentă a scorului de prioritate (tăria dovezii statistice), alături de gravitate, trend și noutate, iar explicația lui este la fel de importantă ca performanța. \textbf{Alternativa}, dacă performanța este pusă înaintea explicației, este Random Forest (cel mai bun pe 166 de perechi, explicații tot exacte, dar de 600 de ori mai mare și cu explicații de 8 trăsături). Votul și stacking-ul nu sunt recomandate: nu depășesc RF, greșesc pe aceleași perechi și au doar explicații aproximative.
+
+\textbf{Concluzia Etapei 4:} trăsăturile noi au îmbunătățit toate cele trei modele (ROC-AUC pe testul OMOP 0.80--0.82 $\rightarrow$ 0.81--0.85) și le-au adus semnificativ peste regula Evans (LR și RF și peste ordonarea după ROR, pe testul OMOP), dar diferențele dintre algoritmi au rămas sub precizia unui test de 80--166 de perechi, iar erorile comune tuturor modelelor arată că limita este informația din openFDA, nu algoritmul. Pentru a demonstra diferențe de 0.02--0.03 ar fi nevoie de câteva sute de perechi de test, iar pentru erorile rămase, de indicația și rolul de suspect din fișierele brute FAERS.

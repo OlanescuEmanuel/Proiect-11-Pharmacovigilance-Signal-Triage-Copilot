@@ -1,0 +1,91 @@
+% Etapa 4 — îmbunătățirea Logistic Regression (Emanuel Olănescu)
+% Inclus în main.tex, în capitolul „Etapa 4”, cu \input{stage4_logistic_regression}
+% Notebook: app/stage4/logistic_regression.ipynb
+
+\section{Îmbunătățirea Logistic Regression}
+\label{section:stage4_lr}
+
+\subsection{Corectarea trăsăturilor noi}
+Înainte de antrenare, trăsăturile noi au fost verificate și corectate. Procentele aveau numărătorul descărcat în noiembrie 2026, dar numitorul (numărul de rapoarte ale perechii, respectiv ale medicamentului) provenea din descărcarea din iunie 2026; între timp FAERS a crescut (de exemplu, caspofungin $\rightarrow$ afectare hepatică: 368 de rapoarte în iunie, 578 în noiembrie), astfel că 144 de perechi aveau procente de peste 100\%. Toate trăsăturile noi au fost descărcate din nou împreună cu numitorii lor. Trăsătura \texttt{suspect\_pct} a fost eliminată: openFDA indexează medicamentele unui raport ca listă, fără legătură între denumire și rol, deci interogarea numără rapoartele în care \emph{oricare} medicament este suspect (aproximativ 100\% pentru toate perechile). Din același motiv, \texttt{indication\_pct} este o aproximare. Doi termeni de indicație nu existau în FAERS în forma folosită (\emph{cirrhosis}, \emph{oesophageal varices}) și au fost înlocuiți cu termenii MedDRA corecți, iar pentru cele 6 reacții EU-ADR fără corespondent în OMOP au fost adăugate indicații proprii (altfel trăsătura era 0 pentru toate cele 54 de perechi). Cele 10 trăsături ale Etapei 3 au rămas identice, deci rezultatele etapei anterioare nu se schimbă. Rămân \textbf{16 trăsături} (10 + 6 noi).
+
+\subsection{Îmbunătățiri încercate și metodologie}
+Datele și împărțirea sunt cele din Etapa 3 (239 antrenare / 80 validare / 80 test, \texttt{split\_stage3}), pentru o comparație directă. Au fost antrenate \textbf{216 modele}, alese pe validare după ROC-AUC, combinând: setul de trăsături (10 sau 16); preprocesarea (standardizare, sau standardizare urmată de \textbf{PCA} cu 1 sau 2 componente pe cele 5 trăsături de disproporționalitate, corelate peste 0.95); regularizarea L2, Elastic Net sau L1; $C \in \{0.01, 0.03, 0.1, 0.3, 1, 10\}$; ponderarea claselor (\texttt{class\_weight} = \texttt{balanced}, alternativă la SMOTE). Pragul de decizie a fost ales din nou pe validare. Metricile, intervalele de încredere și testul bootstrap pereche sunt cele din Etapa 3 (Secțiunea~\ref{section:stage3_methodology}).
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{llc}
+\hline
+Îmbunătățire & Variantă & Cel mai bun ROC-AUC validare \\
+\hline
+Trăsături & 10 (Etapa 3) / \textbf{16 (Etapa 4)} & 0.694 / \textbf{0.708} \\
+Reducerea dimensionalității & fără PCA / PCA 1 / PCA 2 & \textbf{0.708} / 0.703 / 0.703 \\
+Regularizare & L2 / Elastic Net / \textbf{L1} & 0.694 / 0.705 / \textbf{0.708} \\
+Ponderarea claselor & \textbf{fără} / \texttt{balanced} & \textbf{0.708} / 0.705 \\
+\hline
+\end{tabular}
+\caption{Efectul fiecărei îmbunătățiri încercate pentru Logistic Regression (cel mai bun model din fiecare variantă, pe validare).}
+\label{tab:stage4LrSearch}
+\end{table}
+
+Doar trăsăturile noi îmbunătățesc modelul (Tabelul~\ref{tab:stage4LrSearch}, Figura~\ref{fig:stage4LrSearch}). PCA nu ajută: L1 păstrează oricum o singură trăsătură de disproporționalitate (PRR), iar o componentă PCA nu are un înțeles direct pentru expert. Ponderarea claselor nu ajută, deoarece clasele (41\% / 59\%) nu sunt puternic dezechilibrate, iar pragul ales pe validare face aceeași corecție. Modelul ales are aceiași hiperparametri ca în Etapa 3 (\textbf{L1, $C = 0.1$}, prag \textbf{0.3}), cu cele 16 trăsături.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage4_lr_search.png}
+\caption{Căutarea îmbunătățirilor pentru Logistic Regression: ROC-AUC pe validare în funcție de $C$, setul de trăsături și regularizare (stânga), și efectul PCA și al ponderării claselor (dreapta).}
+\label{fig:stage4LrSearch}
+\end{figure}
+
+\subsection{Criteriul 1: performanța}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\hline
+Metodă & Precision & Recall & F1 & ROC-AUC & PR-AUC & P@10 \\
+\hline
+LR Etapa 4 (16 trăsături) & 0.56 {\scriptsize[.43--.70]} & 0.88 {\scriptsize[.76--1.0]} & 0.68 {\scriptsize[.56--.80]} & \textbf{0.83} {\scriptsize[.73--.92]} & \textbf{0.79} {\scriptsize[.66--.92]} & \textbf{0.80} {\scriptsize[.50--1.0]} \\
+LR Etapa 3 (10 trăsături) & 0.60 {\scriptsize[.46--.74]} & \textbf{0.91} {\scriptsize[.80--1.0]} & \textbf{0.72} {\scriptsize[.60--.83]} & 0.81 {\scriptsize[.71--.91]} & 0.74 {\scriptsize[.58--.89]} & 0.70 {\scriptsize[.40--1.0]} \\
+Regula Evans & \textbf{0.73} {\scriptsize[.57--.89]} & 0.67 {\scriptsize[.50--.83]} & 0.70 {\scriptsize[.56--.82]} & 0.75 {\scriptsize[.65--.84]} & 0.63 {\scriptsize[.48--.78]} & 0.73 {\scriptsize[.57--.89]} \\
+Ordonare după ROR & 0.65 {\scriptsize[.50--.81]} & 0.73 {\scriptsize[.57--.88]} & 0.69 {\scriptsize[.55--.80]} & 0.77 {\scriptsize[.66--.88]} & 0.71 {\scriptsize[.55--.87]} & 0.70 {\scriptsize[.40--1.0]} \\
+\hline
+\end{tabular}}
+\caption{Logistic Regression din Etapa 4 față de modelul din Etapa 3 și de metodele clasice, pe testul OMOP (80 de perechi, prag 0.3), cu intervale de încredere 95\%.}
+\label{tab:stage4LrTest}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Ordonarea s-a îmbunătățit} (Tabelul~\ref{tab:stage4LrTest}): ROC-AUC 0.811 $\rightarrow$ 0.832, PR-AUC 0.737 $\rightarrow$ 0.787, Precision@10 0.7 $\rightarrow$ 0.8.
+    \item \textbf{Modelul este acum semnificativ mai bun decât metodele clasice}: față de ordonarea după ROR, $+0.060$ cu intervalul $[+0.001, +0.133]$, iar față de regula Evans $+0.083$ $[+0.010, +0.163]$. În Etapa 3, diferența față de ROR ($+0.039$, $[-0.006, +0.093]$) nu era semnificativă.
+    \item \textbf{Câștigul față de modelul din Etapa 3 nu este însă demonstrat}: $+0.021$, interval $[-0.017, +0.063]$.
+    \item La pragul 0.3, decizia da/nu este puțin mai slabă (29 de semnale găsite în loc de 30, 23 de alarme false în loc de 20); diferența este de 1--3 perechi, cu scoruri apropiate de prag, iar intervalele se suprapun. Îmbunătățirea este în \textbf{ordonare}, care contează pentru triaj.
+    \item \textbf{Testul extern EU-ADR}: ROC-AUC 0.843 $\rightarrow$ 0.862 pe cele 86 de perechi și 0.850 $\rightarrow$ 0.871 pe cele 54 cu reacții noi, fără diferențe semnificative față de Etapa 3 sau față de ROR: trăsăturile noi nu supra-adaptează modelul la OMOP.
+\end{itemize}
+
+\subsection{Criteriul 2: dimensiune și viteză}
+Modelul rămâne foarte mic și rapid: 1.9~KB (față de 1.6~KB în Etapa 3), antrenare sub 0.1~s și predicție sub 0.01~ms pe pereche; varianta cu PCA nu aduce câștig de viteză și are dimensiunea dublă. Costul real este \textbf{colectarea datelor}: pentru o pereche nouă analizată în aplicație, trăsăturile Etapei 4 cer 12 interogări openFDA în loc de 4, adică de aproximativ 3 ori mai mult timp (o interogare durează de ordinul unei secunde, deci zeci de secunde pe pereche). Predicția este de milioane de ori mai rapidă decât colectarea datelor; în aplicație, statisticile trebuie deci precalculate și păstrate în cache. Deoarece modelul folosește doar 2 dintre trăsăturile noi, aplicația poate descărca doar acestea (7 interogări în loc de 12).
+
+\subsection{Criteriul 3: explicabilitate}
+Pentru un model liniar, valorile SHAP se calculează exact: contribuția trăsăturii $i$ la scorul (log-odds) unei perechi este $\phi_i = w_i (x_i - \bar{x}_i)$, aceeași formulă pe care o folosește aplicația (\texttt{real\_model.py}) pentru explicațiile afișate expertului. Regularizarea L1 păstrează \textbf{4 trăsături din 16} (Figura~\ref{fig:stage4LrShap}): PRR ($+0.69$) și numărul de țări ($+0.60$), cu contribuții medii aproape egale, plus două corecții mici, procentul de pacienți sub 40 de ani ($+0.03$) și trendul ($-0.07$). Explicația rămâne simplă pentru expert: \emph{„scorul este mare pentru că perechea este raportată de X ori mai des decât ar fi normal și din Y țări”}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage4_lr_shap.png}
+\caption{Logistic Regression în Etapa 4: ponderile păstrate de regularizarea L1 (stânga) și valorile SHAP pe testul OMOP (dreapta; culoarea arată valoarea trăsăturii).}
+\label{fig:stage4LrShap}
+\end{figure}
+
+\subsection{Exemple de predicții corecte și greșite}
+\begin{itemize}
+    \item \textbf{Corect:} metotrexat $\rightarrow$ afectare hepatică (10\,934 de rapoarte din 79 de țări, PRR 3.5; scorul crește de la 0.75 la 0.95) și alopurinol $\rightarrow$ afectare renală (PRR 5.6, 65 de țări) sunt găsite; ketotifen $\rightarrow$ afectare hepatică și bromfenac $\rightarrow$ infarct (PRR sub 1, puține țări) sunt respinse.
+    \item \textbf{Semnale ratate:} almotriptan $\rightarrow$ infarct și nortriptilină $\rightarrow$ afectare hepatică, ca în Etapa 3: PRR sub 1, iar ponderea vârstei este prea mică pentru a compensa.
+    \item \textbf{Alarme false:} lactuloză $\rightarrow$ afectare hepatică și renală, acum cu scoruri chiar mai mari (0.71 $\rightarrow$ 0.86): lactuloza este raportată din aproximativ 45 de țări, iar trăsătura de indicație, gândită pentru acest caz de \emph{confounding by indication}, a primit pondere 0.
+\end{itemize}
+Între cele două etape, 6 perechi își schimbă decizia la pragul 0.3 (1 corectată, 5 greșite), toate cu scoruri foarte apropiate de prag. Trăsăturile noi îmbunătățesc ordonarea, dar \textbf{nu rezolvă} cele două tipuri de erori pe care le țintea Etapa 4: informația din openFDA pentru ele este aproximativă (indicația și rolul de suspect nu pot fi legate de medicamentul analizat), iar o soluție exactă ar folosi fișierele brute FAERS.
+
+\subsection{Concluzie}
+Logistic Regression îmbunătățit (L1, $C = 0.1$, 16 trăsături, prag 0.3) are o ordonare \textbf{semnificativ mai bună decât metodele clasice}, rămâne cel mai mic model și are explicații exacte. Este un candidat bun pentru integrarea în aplicație (Etapa 5); alegerea finală se face în comparația cu celelalte modele ale echipei, pe aceleași trei criterii.
