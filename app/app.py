@@ -420,7 +420,8 @@ def page_packet():
                 chart = (bars + labels_up + labels_down + rule).properties(height=max(140, 48 * len(factors)))
                 st.altair_chart(chart, use_container_width=True)
                 st.caption(f"{prediction['base_score']:.2f} (average pair) + the bars = "
-                           f"{prediction['score']:.2f}. Red factors raised the score, green factors lowered it.")
+                           f"{prediction['score']:.2f}. Each factor compares this signal with the average training "
+                           "pair (avg): red factors raised the score, green factors lowered it. 0 = no effect.")
             st.caption(f"Sources: {stats['cases']:,} openFDA FAERS reports (fetched {data['fetched_at'][:10]}); "
                        "PRR, ROR, IC and trend computed from these reports; see sections 3 and 4.")
 

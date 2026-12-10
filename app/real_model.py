@@ -182,18 +182,30 @@ def priority_label(score):
     return "Low"
 
 
+def _average(feature):
+    """The value of a feature for the average training pair (the reference of the Shapley values)."""
+    scaler = _model()[0]
+    return scaler.mean_[FEATURES.index(feature)]
+
+
 def _factor_text(feature, x, stats):
-    """Short readable name of a factor, with the value of this signal (x = the feature row)."""
+    """
+    Short readable name of a factor, with the value of this signal and, in brackets, the value of the
+    average training pair: a factor raises or lowers the score depending on which side of the average
+    the signal is (and on the sign of the model weight).
+    """
     if feature == "n_countries":
         return f"Reported from {x['n_countries']:.0f} countries"
     if feature == "age_under40_pct":
-        return f"Patients under 40: {x['age_under40_pct']:.0f}%"
+        return f"Patients under 40: {x['age_under40_pct']:.0f}% (avg {_average(feature):.0f}%)"
     if feature == "trend_12m":
-        return f"Reports in the last 12 months: {x['trend_12m']:+.0%}"
+        return f"Reports in the last 12 months: {x['trend_12m']:+.0%} (avg {_average(feature):+.0%})"
+    if feature == "log_prr" and stats:
+        return f"Disproportionality: PRR = {stats['prr']:.2f} (avg {math.exp(_average(feature)):.2f})"
+    if feature == "ic" and stats:
+        return f"Reported more often than expected: IC = {stats['ic']:.2f} (avg {_average(feature):.2f})"
     detail = {
-        "ic": f"IC = {stats['ic']:.2f}" if stats else "",
         "log_chi2": f"chi-square = {stats['chi2']:,.0f}" if stats else "",
-        "log_prr": f"PRR = {stats['prr']:.2f}" if stats else "",
         "log_ror": f"ROR = {stats['ror']:.2f}" if stats else "",
     }.get(feature, "")
     name = FEATURE_NAMES[feature]
