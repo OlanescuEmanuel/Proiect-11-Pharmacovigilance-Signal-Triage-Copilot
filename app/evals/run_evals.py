@@ -27,9 +27,9 @@ MODELS = {"mock": mock_model, "model": real_model}
 
 def run():
     spec = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))
-    end_month = spec["data_until"]
     rows = []
     for case in spec["cases"]:
+        end_month = case.get("data_until", spec["data_until"])   # app cases: the month of the app's data
         signal = case["input"]
         stats = signal_stats.compute_all(signal)
         row = {"id": case["id"], "source": case["source"], "expected": case["expected"], "why": case["why"]}

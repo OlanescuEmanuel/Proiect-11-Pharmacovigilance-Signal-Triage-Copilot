@@ -18,10 +18,10 @@
   },
   "model": {
    "priority": "High",
-   "score": 0.689,
+   "score": 0.701,
    "pass": true,
    "signal_ok": true,
-   "top_factor": "Reported more often than expected (IC = 2.82)"
+   "top_factor": "Disproportionality (PRR = 6.37)"
   }
  },
  {
@@ -43,10 +43,10 @@
   },
   "model": {
    "priority": "High",
-   "score": 0.648,
+   "score": 0.673,
    "pass": true,
    "signal_ok": true,
-   "top_factor": "Statistical strength of the association (chi-square = 6,518)"
+   "top_factor": "Disproportionality (PRR = 4.04)"
   }
  },
  {
@@ -69,10 +69,10 @@
   },
   "model": {
    "priority": "High",
-   "score": 0.766,
+   "score": 0.885,
    "pass": true,
    "signal_ok": true,
-   "top_factor": "Reported more often than expected (IC = 4.40)"
+   "top_factor": "Disproportionality (PRR = 25.16)"
   }
  },
  {
@@ -94,10 +94,10 @@
   },
   "model": {
    "priority": "High",
-   "score": 0.658,
+   "score": 0.677,
    "pass": false,
    "signal_ok": true,
-   "top_factor": "Statistical strength of the association (chi-square = 6,368)"
+   "top_factor": "Disproportionality (PRR = 6.35)"
   }
  },
  {
@@ -119,10 +119,10 @@
   },
   "model": {
    "priority": "High",
-   "score": 0.859,
+   "score": 0.958,
    "pass": false,
    "signal_ok": true,
-   "top_factor": "Reported more often than expected (IC = 6.09)"
+   "top_factor": "Disproportionality (PRR = 77.47)"
   }
  },
  {
@@ -143,11 +143,11 @@
    "top_factor": "Mostly non-serious reports"
   },
   "model": {
-   "priority": "High",
-   "score": 0.603,
+   "priority": "Medium",
+   "score": 0.423,
    "pass": false,
    "signal_ok": true,
-   "top_factor": "Statistical strength of the association (chi-square = 11,956)"
+   "top_factor": "Disproportionality (PRR = 1.86)"
   }
  },
  {
@@ -169,10 +169,10 @@
   },
   "model": {
    "priority": "Medium",
-   "score": 0.54,
+   "score": 0.326,
    "pass": false,
    "signal_ok": false,
-   "top_factor": "Statistical strength of the association (chi-square = 1,060)"
+   "top_factor": "Disproportionality (PRR = 1.24)"
   }
  },
  {
@@ -195,10 +195,10 @@
   },
   "model": {
    "priority": "High",
-   "score": 0.686,
+   "score": 0.79,
    "pass": true,
    "signal_ok": true,
-   "top_factor": "Reported more often than expected (IC = 3.08)"
+   "top_factor": "Disproportionality (PRR = 8.57)"
   }
  },
  {
@@ -220,10 +220,10 @@
   },
   "model": {
    "priority": "Low",
-   "score": 0.373,
+   "score": 0.23,
    "pass": true,
    "signal_ok": true,
-   "top_factor": "Reported more often than expected (IC = -0.53)"
+   "top_factor": "Disproportionality (PRR = 0.66)"
   }
  },
  {
@@ -246,10 +246,10 @@
   },
   "model": {
    "priority": "Low",
-   "score": 0.332,
+   "score": 0.111,
    "pass": false,
    "signal_ok": false,
-   "top_factor": "Reported more often than expected (IC = -1.82)"
+   "top_factor": "Disproportionality (PRR = 0.24)"
   }
  },
  {
@@ -271,10 +271,10 @@
   },
   "model": {
    "priority": "Medium",
-   "score": 0.566,
+   "score": 0.466,
    "pass": false,
    "signal_ok": false,
-   "top_factor": "Statistical strength of the association (chi-square = 624)"
+   "top_factor": "Disproportionality (PRR = 2.19)"
   }
  }
 ]

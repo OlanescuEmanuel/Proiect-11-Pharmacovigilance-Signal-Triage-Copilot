@@ -15,3 +15,5 @@ venv/
 *.out
 *.synctex.gz
 *.toc
+# openFDA answers cached by fetch_faers.py
+app/data/.openfda_cache.json
