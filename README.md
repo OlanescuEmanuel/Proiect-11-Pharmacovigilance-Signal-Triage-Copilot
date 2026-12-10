@@ -1,6 +1,35 @@
-# Proiect-11-Pharmacovigilance-Signal-Triage-Copilot
+# Proiect 11 — Pharmacovigilance Signal Triage Copilot
 
-**Echipa:** Iacob Otniel-Viorel, Herman Yanira, Olǎnescu Emanuel
+**Echipa 29 (MIRPR):** Iacob Otniel-Viorel, Herman Yanira, Olănescu Emanuel — studenți la Facultatea de Matematică și
+Informatică, Universitatea Babeș-Bolyai, Cluj-Napoca. La PPI, echipa include și Morosan Alexandra-Florentina.
+
+**Challenge owner:** Nagarro
+
+## Abstract grafic
+
+![Abstract grafic](doc/figures/graphical_abstract.png)
+
+**Problema:** după aprobarea unui medicament, reacțiile adverse noi apar abia în utilizarea pe scară largă. Rapoartele
+ajung în baze uriașe (FDA FAERS primește peste un milion pe an), iar experții în farmacovigilență nu le pot analiza pe
+toate. **Soluția:** aplicația calculează, pentru fiecare pereche medicament–reacție, indicatorii statistici standard
+(PRR, ROR, IC, χ², trend) și un **model AI** antrenat pe perechi cu răspuns cunoscut (OMOP) estimează tăria dovezii.
+Semnalele sunt ordonate după prioritate, iar fiecare scor este **explicat** (SHAP) într-un *Signal Packet*. Decizia
+finală rămâne a expertului.
+
+## Structura repository-ului
+
+| Folder | Conținut |
+|---|---|
+| [`app/`](app/) | aplicația Streamlit (`app.py`), modelul AI integrat (`real_model.py`), statisticile (`signal_stats.py`), descărcarea datelor din openFDA (`fetch_faers.py`), experimentele pe etape (`stage2/`, `stage3/`, `stage4/`), datele (`data/`) și testele modelului (`evals/`) |
+| [`doc/`](doc/) | raportul tehnic (`MIRPR.pdf` + sursa LaTeX `main.tex`), figurile, minutele întâlnirilor cu ownerii (`meetings/`) și documentele PPI (`ppi/`) |
+
+**Rulare:**
+
+```bash
+cd app
+pip install -r requirements.txt
+python -m streamlit run app.py
+```
 
 ## 1. Flow-ul de bază și funcționalitățile aplicației
 
@@ -9,7 +38,7 @@ Aplicația va funcționa ca un asistent inteligent (Copilot) cu o interfață si
 - **Conectarea surselor de date:** Utilizatorul poate vizualiza un set de date încărcat (ex. extrase din baza openFDA FAERS).
 - **Lista de semnale prioritizată:** Aplicația afișează o listă de asocieri „Medicament - Reacție Adversă” (semnale), ordonate descrescător în funcție de un **Scor de Prioritate AI**.
 - **Signal Packet (Detaliere):** La un click pe un semnal, se deschide un ecran detaliat care conține evoluția temporală a raportărilor (grafice), statistici, exemple de cazuri și **explicația generată de AI** pentru acel scor (ex. „Acest semnal necesită atenție imediată datorită unei creșteri de 300% a raportărilor în ultimele două luni pentru grupul demografic X”).
-- **Stadiul actual (MVP):** Pentru demonstrarea flow-ului de bază, predicțiile AI-ului (scorul de prioritate și explicația text aferentă) pentru 3-4 medicamente sunt **hard-codate manual**, urmând ca la finalul dezvoltării să fie conectate la endpoint-ul celui mai bun model antrenat.
+- **Stadiul actual:** scorul și explicația sunt calculate de un **model AI real** (regresie logistică antrenată pe setul de referință OMOP, rulată local, cu contribuții SHAP exacte), pe date reale descărcate din openFDA FAERS. Modelul ales în Etapa 4 (16 trăsături) urmează să fie integrat în Etapa 5, împreună cu noutatea semnalului (reacția este sau nu în prospect) și scorul de prioritate ponderat cerut de owneri.
 
 ### Arhitectura Soluției
 
