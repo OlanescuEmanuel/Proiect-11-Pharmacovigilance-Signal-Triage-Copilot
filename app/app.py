@@ -4,8 +4,8 @@ Pharmacovigilance Signal Triage Copilot - walking skeleton (MVP).
 Flow:  1. Data sources  ->  2. Signal triage (prioritized list)  ->  3. Signal Packet (details)
 
 The statistics are computed from real openFDA FAERS data (data/signals_faers.json).
-The AI priority score comes from a real model (real_model.py): the MIRPR Stage 2 logistic
-regression, trained on the OMOP reference set and running locally. The app handles every AI
+The AI priority score comes from a real model (real_model.py): the logistic regression chosen in
+MIRPR Stage 4, trained on the OMOP reference set and running locally. The app handles every AI
 state: waiting, result and error ("Demo controls" in the sidebar can simulate a slow or failing
 service).
 
@@ -13,6 +13,7 @@ Run:  python -m streamlit run app.py
 """
 
 import json
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -47,6 +48,7 @@ def title(signal):
 
 data, rows = load_data()
 by_id = {r["signal"]["id"]: r for r in rows}
+DRUGS = sorted({r["signal"]["drug"] for r in rows})
 END_MONTH = max((m for r in rows for m in r["signal"]["monthly"]), default=None)  # for the 12-month trend
 all_ids = list(by_id)
 
@@ -66,9 +68,10 @@ def run_ai(ids, label):
     latency = st.session_state.get("latency", 1.0)
     failures = 0
     with st.status(label, expanded=True) as status:
+        progress = st.progress(0.0)
         for i, sid in enumerate(ids, 1):
             r = by_id[sid]
-            st.write(f"Scoring {title(r['signal'])} ({i}/{len(ids)})…")
+            progress.progress(i / len(ids), text=f"Scoring {title(r['signal'])} ({i}/{len(ids)})…")
             try:
                 prediction = ai_model.predict(r["signal"], r["stats"], latency_s=latency / len(ids),
                                               fail=st.session_state.get("simulate_failure", False),
@@ -123,7 +126,9 @@ with st.sidebar:
             "**It can't:** prove that a drug caused a reaction, read case narratives "
             "(not available in public FAERS) or take regulatory decisions.  \n"
             "**You decide:** every score is a suggestion; you can change the priority of any signal.  \n"
-            "**Now:** a logistic regression trained on 120 expert-labelled pairs (OMOP), running locally; it only uses reporting statistics (IC and chi-square)."
+            "**Now:** a logistic regression trained on 239 expert-labelled pairs (OMOP), running locally; it uses "
+            "4 statistics that do not depend on how much a drug is used: PRR, IC, the 12-month trend and "
+            "the share of patients under 40."
         )
     with st.expander("🧪 Demo controls (simulate a slow / failing service)", expanded=False):
         st.slider("Simulated AI response time (s)", 0.0, 10.0, 1.0, 0.5, key="latency",
@@ -214,7 +219,8 @@ def page_data_sources():
         "1. **Collect** reports from openFDA FAERS  \n"
         "2. **Normalize** drug names (RxNorm) and reactions (MedDRA), **deduplicate** cases  \n"
         "3. **Compute** disproportionality indicators (PRR, ROR, IC, χ²) and temporal trends  \n"
-        "4. **AI model** estimates the priority score + explanation (hard-coded in this MVP)  \n"
+        "4. **AI model** (logistic regression trained on OMOP) estimates the strength of the evidence, "
+        "explained with SHAP  \n"
         "5. **Signal Packet** is generated for the safety expert"
     )
     st.button("Go to the signal triage list →", type="primary",
@@ -238,17 +244,29 @@ def page_triage():
     st.badge(AI_DISCLAIMER, icon="🤖", color="blue")
     st.caption("Priorities are AI suggestions. You can change the priority of any signal in its Signal Packet.")
 
-    col1, col2 = st.columns([2, 1])
+    # overview: how many signals in each priority band
+    counts = Counter(final_priority(sid)[0] for sid in all_ids)
+    m0, m1, m2, m3 = st.columns(4)
+    m0.metric("Signals analysed", f"{len(all_ids):,}", f"{len(DRUGS)} drugs", delta_color="off")
+    m1.metric("🔴 High priority", counts["High"])
+    m2.metric("🟠 Medium priority", counts["Medium"])
+    m3.metric("🟢 Low priority", counts["Low"])
+
+    f1, f2, f3, f4 = st.columns([2, 2, 2, 1.5])
+    drugs = f1.multiselect("Drug", DRUGS, format_func=str.capitalize, placeholder="All drugs")
+    search = f2.text_input("Adverse event contains", placeholder="e.g. kidney, rupture…").strip().upper()
     options = PRIORITIES + (["Unavailable"] if failed else [])
-    levels = col1.multiselect("Priority", options, default=options)
-    min_score = col2.slider("Minimum AI score", 0.0, 1.0, 0.0, 0.05,
-                            help="Signals without an AI score are always shown.")
+    levels = f3.multiselect("Priority", options, default=options)
+    min_score = f4.slider("Minimum AI score", 0.0, 1.0, 0.0, 0.05,
+                          help="Signals without an AI score are always shown.")
 
     visible = []
     for sid in all_ids:
         r, prediction = by_id[sid], ai_prediction(sid)
         label, source = final_priority(sid)
-        if label in levels and (prediction is None or prediction["score"] >= min_score):
+        signal = r["signal"]
+        if (label in levels and (prediction is None or prediction["score"] >= min_score)
+                and (not drugs or signal["drug"] in drugs) and search in signal["event"]):
             visible.append((sid, r, prediction, label, source))
     visible.sort(key=lambda v: (PRIORITY_RANK[v[3]], -(v[2]["score"] if v[2] else 0), -v[1]["stats"]["prr"]))
 
@@ -266,14 +284,17 @@ def page_triage():
         "ROR": round(r["stats"]["ror"], 2),
         "IC": round(r["stats"]["ic"], 2),
         "Serious %": round(r["stats"]["serious_pct"], 1),
+        "Countries": r["signal"].get("n_countries"),
         "Trend 12m": (f"{r['stats']['trend_12m']:+.0%}" if r["stats"]["trend_12m"] is not None else "n/a"),
         "Classic rule": "signal" if r["stats"]["evans_signal"] else "—",
     } for _, r, prediction, label, source in visible])
 
-    st.caption("Select a row to open its Signal Packet.")
+    st.caption(f"Showing {len(visible):,} of {len(all_ids):,} signals, most important first. "
+               "Select a row to open its Signal Packet.")
     event = st.dataframe(
         table.style.map(lambda v: f"color: {PRIORITY_COLORS[v]}; font-weight: bold", subset=["Priority"]),
-        hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
+        hide_index=True, width="stretch", height=min(38 + 35 * len(table), 560),
+        on_select="rerun", selection_mode="single-row",
         column_config={"AI score": st.column_config.ProgressColumn(
             "AI score", min_value=0, max_value=1, format="%.2f")},
     )
@@ -290,7 +311,7 @@ def page_triage():
             "- **Classic rule** — Evans criterion: PRR ≥ 2, χ² ≥ 4, at least 3 cases. "
             "This is the non-AI baseline the model must beat.  \n"
             "- **AI score** — estimated probability that the signal is clinically relevant and "
-            "needs attention (hard-coded in the MVP).  \n"
+            "needs attention, from a logistic regression trained on 239 expert-labelled pairs (OMOP).  \n"
             "- **Set by** — *AI* if the priority is the AI suggestion, *Expert ✎* if you changed it."
         )
 
@@ -379,15 +400,28 @@ def page_packet():
             st.info(prediction["explanation"])
             if prediction["factors"]:
                 factors = pd.DataFrame(prediction["factors"], columns=["Factor", "Contribution"])
-                chart = alt.Chart(factors).mark_bar().encode(
-                    x=alt.X("Contribution:Q",
-                            title=f"Contribution to the score (base = {prediction['base_score']:.2f})"),
-                    y=alt.Y("Factor:N", sort="-x", title=None),
+                factors["Label"] = factors["Contribution"].map(lambda v: f"{v:+.2f}")
+                base = alt.Chart(factors).encode(
+                    y=alt.Y("Factor:N", sort=list(factors["Factor"]), title=None,
+                            axis=alt.Axis(labelLimit=420, labelFontSize=13)),
+                    x=alt.X("Contribution:Q", title=f"Contribution to the score (SHAP) — starts from "
+                                                    f"{prediction['base_score']:.2f}, the score of an average pair",
+                            axis=alt.Axis(format="+.2f")),
+                )
+                bars = base.mark_bar(size=22, cornerRadius=3).encode(
                     color=alt.condition("datum.Contribution > 0", alt.value("#d64545"), alt.value("#4a9a5c")),
-                    tooltip=["Factor", alt.Tooltip("Contribution:Q", format="+.2f")],
-                ).properties(height=40 * len(factors) + 20)
-                st.altair_chart(chart, width="stretch")
-                st.caption("Red factors raised the score, green factors lowered it.")
+                    tooltip=["Factor", alt.Tooltip("Contribution:Q", format="+.3f")],
+                )
+                labels_up = base.mark_text(align="left", dx=5, fontSize=12, fontWeight="bold").encode(
+                    text="Label:N").transform_filter("datum.Contribution >= 0")
+                labels_down = base.mark_text(align="right", dx=-5, fontSize=12, fontWeight="bold").encode(
+                    text="Label:N").transform_filter("datum.Contribution < 0")
+                rule = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color="#888").encode(x="x:Q")
+                chart = (bars + labels_up + labels_down + rule).properties(height=max(140, 48 * len(factors)))
+                st.altair_chart(chart, use_container_width=True)
+                st.caption(f"{prediction['base_score']:.2f} (average pair) + the bars = "
+                           f"{prediction['score']:.2f}. Each factor compares this signal with the average training "
+                           "pair (avg): red factors raised the score, green factors lowered it. 0 = no effect.")
             st.caption(f"Sources: {stats['cases']:,} openFDA FAERS reports (fetched {data['fetched_at'][:10]}); "
                        "PRR, ROR, IC and trend computed from these reports; see sections 3 and 4.")
 
@@ -426,7 +460,7 @@ def page_packet():
         x=alt.X("Month:T", title=None), y=alt.Y("Reports:Q", title="Reports per month"),
         tooltip=[alt.Tooltip("Month:T", format="%Y-%m"), "Reports:Q"],
     ).properties(height=260)
-    st.altair_chart(line, width="stretch")
+    st.altair_chart(line, use_container_width=True)
 
     # 4. statistics + demographics
     left, right = st.columns([3, 2])
@@ -444,6 +478,10 @@ def page_packet():
             ["Classic rule (PRR≥2, χ²≥4, n≥3)", "signal" if stats["evans_signal"] else "no signal"],
             ["Serious reports", f"{stats['serious_pct']:.1f}%"],
             ["Reports with death outcome", f"{stats['death_pct']:.1f}%"],
+            ["Countries reporting the pair", f"{signal['n_countries']}" if "n_countries" in signal else "n/a"],
+            ["Patients under 40 (of known age)",
+             f"{100 * signal['age_under40'] / signal['age_known']:.0f}% of {signal['age_known']:,}"
+             if signal.get("age_known") else "unknown"],
         ], columns=["Indicator", "Value"]), hide_index=True, width="stretch")
     with right:
         st.subheader("Patient sex")
@@ -452,7 +490,7 @@ def page_packet():
             theta="Reports:Q", color=alt.Color("Sex:N", legend=alt.Legend(orient="bottom")),
             tooltip=["Sex", "Reports"],
         ).properties(height=260)
-        st.altair_chart(pie, width="stretch")
+        st.altair_chart(pie, use_container_width=True)
 
     # 5. example cases
     st.subheader("5. Representative cases (most recent)")
@@ -550,7 +588,7 @@ def comparison_stage2():
             x=alt.X("FPR:Q", title="False alarm rate (FPR)"),
             y=alt.Y("TPR:Q", title="Real signals found (recall)"),
             color=alt.Color("model:N", sort=list(shown.index), legend=alt.Legend(orient="bottom", columns=1)),
-        ).properties(height=340), width="stretch")
+        ).properties(height=340), use_container_width=True)
     with right:
         st.subheader("3. Confusion matrix")
         chosen = st.selectbox("Model", list(shown.index), index=list(shown.index).index(best), key="s2_model")
@@ -671,7 +709,7 @@ def comparison_stage3():
             x=alt.X("FPR:Q", title="False alarm rate (FPR)"),
             y=alt.Y("TPR:Q", title="Real signals found (recall)"),
             color=alt.Color("model:N", sort=methods, legend=alt.Legend(orient="bottom", columns=1)),
-        ).properties(height=340), width="stretch")
+        ).properties(height=340), use_container_width=True)
     with right:
         st.subheader("4. Confusion matrix")
         chosen = st.selectbox("Model", methods, index=methods.index(best), key="s3_model")

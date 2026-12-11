@@ -1,15 +1,25 @@
 """
 Real AI model of the app (PPI Milestone 3): replaces the hard-coded mock_model.
 
-Model: the Stage 2 logistic regression of the MIRPR project (L1 regularization, C = 0.1, seed 42),
-trained on the 120 training pairs of the OMOP reference set (labels from experts, features from
-FAERS). It runs locally, inside the app process: no data leaves the application.
+Model: the logistic regression of MIRPR Stage 4 (standardization + L1 regularization, C = 0.1,
+seed 42), trained on the 239 training pairs of the OMOP reference set (labels from experts, features
+from FAERS), WITHOUT the 4 volume features (number of reports, of the drug's reports, chi-square and
+number of reporting countries). It runs locally, inside the app process: no data leaves the application.
+
+Why without volume (Stage 5): the app shows the most reported events of widely used drugs, with a
+median of 49 reporting countries against 7 in the OMOP training pairs. The Stage 4 model read
+"many countries" as evidence and put 95% of the app's signals in High (atorvastatin - headache, PRR 1.2:
+0.85). Without the volume features the model keeps the same quality on the 166 test pairs (OMOP + EU-ADR:
+-0.010 ROC-AUC vs the Stage 4 model, 95% CI [-0.054, +0.036]; +0.013 vs ROR, CI [+0.001, +0.025]) and
+scores what does not depend on how much a drug is used: PRR, IC, the 12-month trend and the share of
+patients under 40 (the 4 features the L1 penalty keeps).
 
 Same interface as mock_model, so the UI does not change:
 
     predict(signal, stats, latency_s=0.0, fail=False) -> dict    (raises AIServiceError)
 
-    signal - one drug-event pair as saved by fetch_faers.py (a, b, c, d, serious, deaths, monthly)
+    signal - one drug-event pair as saved by fetch_faers.py (a, b, c, d, serious, deaths, monthly,
+             n_countries, age_known, age_under40)
     stats  - the indicators of signal_stats.compute_all() (used for the explanation text)
 
 The output keeps the keys of the mock: score, label, base_score, factors, explanation,
@@ -33,14 +43,18 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "stage2"))
-from evaluate import FEATURES, load_stage2  # noqa: E402
+from evaluate import FEATURES_STAGE4, load_stage4  # noqa: E402
 
-MODEL_VERSION = "Logistic Regression (L1, C=0.1), trained on OMOP - local"
+VOLUME_FEATURES = ["log_a", "log_n_drug", "log_chi2", "n_countries"]
+FEATURES = [f for f in FEATURES_STAGE4 if f not in VOLUME_FEATURES]       # 12 features
 
-# Priority bands on the model probability, chosen on the Stage 2 validation pairs (see MODEL.md):
-# most validation pairs at or above HIGH are real signals, most below LOW are not.
-HIGH_THRESHOLD = 0.60
-LOW_THRESHOLD = 0.45
+MODEL_VERSION = "Logistic Regression (Stage 4 features without volume: L1, C=0.1), trained on OMOP - local"
+
+# Priority bands on the model probability, chosen on the 80 Stage 3-4 validation pairs (never on the test):
+#   >= HIGH: 64% of the validation pairs are real adverse reactions (test, for confirmation: 75%);
+#   <  LOW : the team's decision threshold (0.3, chosen for a high recall); 27% real (test: 17%).
+HIGH_THRESHOLD = 0.50
+LOW_THRESHOLD = 0.30
 
 FEATURE_NAMES = {
     "log_a": "Number of reports with the drug and the event",
@@ -53,6 +67,12 @@ FEATURE_NAMES = {
     "death_pct": "Share of reports with a fatal outcome",
     "trend_12m": "Change of reports in the last 12 months",
     "log_n_drug": "How widely the drug is reported",
+    "indication_pct": "Share of reports for a disease that can cause the event",
+    "age_under40_pct": "Share of patients under 40",
+    "hosp_pct": "Share of reports with hospitalization",
+    "lifethreat_pct": "Share of life-threatening reports",
+    "physician_pct": "Share of reports from physicians",
+    "n_countries": "Number of countries reporting it",
 }
 
 
@@ -63,8 +83,8 @@ class AIServiceError(Exception):
 # ---------------------------------------------------------------- model
 @lru_cache(maxsize=1)
 def _model():
-    """Trains the final Stage 2 model once (about a second) and keeps it in memory."""
-    X_train, y_train, *_ = load_stage2()
+    """Trains the model once (under a second) and keeps it in memory."""
+    X_train, y_train, *_ = load_stage4(FEATURES)
     model = make_pipeline(
         StandardScaler(),
         LogisticRegression(C=0.1, l1_ratio=1.0, solver="saga", max_iter=10000, random_state=42))
@@ -81,7 +101,12 @@ def _trend_12m(monthly, end):
 
 
 def features(signal, end_month):
-    """The 10 model features of one drug-event pair, computed exactly as for the training data."""
+    """
+    The 12 model features of one drug-event pair, computed exactly as for the training data
+    (stage2/build_features.py). The app downloads only the inputs the model uses: a feature the
+    L1 penalty set to zero is filled with its training mean (no effect on the score), and a missing
+    input the model does use is an error, never a silent default.
+    """
     a, b, c, d = signal["a"], signal["b"], signal["c"], signal["d"]
     if min(a, b, c, d) < 0 or a + b == 0 or a + c == 0:
         raise AIServiceError("Invalid report counts for this signal: the model cannot score it.")
@@ -94,7 +119,7 @@ def features(signal, end_month):
     expected = (a + b) * (a + c) / n_total
     chi2 = (n_total * (abs(a * d - b * c) - n_total / 2) ** 2
             / ((a + b) * (c + d) * (a + c) * (b + d))) if a else 0.0
-    return {
+    row = {
         "log_a": math.log1p(a),
         "log_prr": math.log(prr),
         "log_ror": math.log(ror),
@@ -106,6 +131,18 @@ def features(signal, end_month):
         "trend_12m": _trend_12m(signal.get("monthly", {}), end_month) if end_month else 0.0,
         "log_n_drug": math.log1p(a + b),
     }
+    if "n_countries" in signal:
+        row["n_countries"] = signal["n_countries"]
+    if "age_known" in signal:
+        known = signal["age_known"]
+        row["age_under40_pct"] = 100 * signal["age_under40"] / known if known else 0.0
+    scaler, lr = _model()[0], _model()[-1]
+    for i, feature in enumerate(FEATURES):
+        if feature not in row:
+            if lr.coef_[0][i] != 0:
+                raise AIServiceError(f"The input '{feature}' is missing for this signal: run fetch_faers.py again.")
+            row[feature] = scaler.mean_[i]
+    return row
 
 
 # ---------------------------------------------------------------- explanation: exact Shapley values
@@ -145,11 +182,30 @@ def priority_label(score):
     return "Low"
 
 
-def _factor_text(feature, value, stats):
+def _average(feature):
+    """The value of a feature for the average training pair (the reference of the Shapley values)."""
+    scaler = _model()[0]
+    return scaler.mean_[FEATURES.index(feature)]
+
+
+def _factor_text(feature, x, stats):
+    """
+    Short readable name of a factor, with the value of this signal and, in brackets, the value of the
+    average training pair: a factor raises or lowers the score depending on which side of the average
+    the signal is (and on the sign of the model weight).
+    """
+    if feature == "n_countries":
+        return f"Reported from {x['n_countries']:.0f} countries"
+    if feature == "age_under40_pct":
+        return f"Patients under 40: {x['age_under40_pct']:.0f}% (avg {_average(feature):.0f}%)"
+    if feature == "trend_12m":
+        return f"Reports in the last 12 months: {x['trend_12m']:+.0%} (avg {_average(feature):+.0%})"
+    if feature == "log_prr" and stats:
+        return f"Disproportionality: PRR = {stats['prr']:.2f} (avg {math.exp(_average(feature)):.2f})"
+    if feature == "ic" and stats:
+        return f"Reported more often than expected: IC = {stats['ic']:.2f} (avg {_average(feature):.2f})"
     detail = {
-        "ic": f"IC = {stats['ic']:.2f}" if stats else "",
         "log_chi2": f"chi-square = {stats['chi2']:,.0f}" if stats else "",
-        "log_prr": f"PRR = {stats['prr']:.2f}" if stats else "",
         "log_ror": f"ROR = {stats['ror']:.2f}" if stats else "",
     }.get(feature, "")
     name = FEATURE_NAMES[feature]
@@ -196,11 +252,12 @@ def predict(signal, stats, latency_s=0.0, fail=False, end_month=None):
         raise AIServiceError(f"The AI model could not score this signal ({type(error).__name__}).") from error
 
     label = priority_label(score)
-    factors = sorted(((_factor_text(f, v, stats), round(v, 3)) for f, v in contributions.items()),
+    x = row.iloc[0]
+    factors = sorted(((_factor_text(f, x, stats), round(v, 3)) for f, v in contributions.items()),
                      key=lambda item: -abs(item[1]))
-    up = [name for name, v in factors if v > 0]
-    down = [name for name, v in factors if v < 0]
-    parts = [f"The model estimates a {score:.0%} probability that this is a real safety signal "
+    up = [name for name, v in factors if v >= 0.005]          # contributions under half a point are not mentioned
+    down = [name for name, v in factors if v <= -0.005]
+    parts = [f"Estimated probability that this is a real adverse reaction of the drug: {score:.0%} "
              f"({label.lower()} priority)."]
     if up:
         parts.append("Raised by: " + "; ".join(up) + ".")
