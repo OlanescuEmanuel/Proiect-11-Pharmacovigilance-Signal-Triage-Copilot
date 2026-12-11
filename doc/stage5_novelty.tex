@@ -1,0 +1,54 @@
+% Etapa 5 — Modulul de detecție a noutății (Herman Yanira)
+% Inclus în doc/main.tex, în capitolul „Etapa 5”, cu \input{stage5_novelty}
+% Cod: app/novelty.py | Evaluare: app/stage5/novelty_evaluation.ipynb
+
+\section{Modulul de detecție a noutății}
+\label{section:stage5_novelty}
+
+În farmacovigilență, o reacție adversă gravă care este deja documentată în prospectul medicamentului are o urgență de investigare mai mică decât un semnal nou, necuprins încă în documentația oficială. Conform cerinței beneficiarului (Nagarro), semnalele \emph{off-label} (absente din prospect) trebuie să urce în lista de prioritizare.
+
+\subsection{Arhitectura modulului \texttt{novelty.py}}
+Modulul \texttt{app/novelty.py} expune funcția \texttt{novelty(drug, event)}, care verifică automat dacă evenimentul raportat apare în prospectul oficial al medicamentului prin interogarea API-ului public openFDA (\texttt{drug/label.json}):
+\begin{itemize}
+    \item \textbf{Secțiuni analizate:} căutarea parcurge în ordine de severitate secțiunile \texttt{boxed\_warning}, \texttt{warnings\_and\_cautions} (inclusiv \texttt{warnings} pentru prospectele mai vechi) și \texttt{adverse\_reactions}.
+    \item \textbf{Selecția prospectului și caching:} dintre rezultatele returnate de openFDA, modulul prioritizează prospectele mono-ingredient (evitând contaminarea cu avertismente specifice combinațiilor fixe de substanțe) și salvează textele într-un cache local (\texttt{app/data/label\_cache.json}), asigurând răspuns instant în aplicația Streamlit.
+    \item \textbf{Normalizare lingvistică și sinonime:} termenii MedDRA sunt normalizați (majuscule, spații, cratime), extinși cu sinonime clinice (pentru afecțiunile din OMOP și termeni MedDRA frecvenți cu ordine inversată, precum \emph{cardiac failure congestive} $\rightarrow$ \emph{congestive heart failure}), variante ortografice UK/US (\emph{haemorrhage}/\emph{hemorrhage}, \emph{dyspnoea}/\emph{dyspnea}, \emph{oedema}/\emph{edema}) și flexiuni morfologice (singular/plural, terminații \texttt{-ed}/\texttt{-es}).
+    \item \textbf{Ieșire explicabilă:} funcția întoarce dicționarul \texttt{\{"on\_label": bool, "section": str, "snippet": str\}}, oferind expertului atât decizia binară pentru scorul de prioritate, cât și fragmentul exact din prospect ca dovadă verificabilă.
+\end{itemize}
+
+\subsection{Evaluarea cantitativă pe setul de referință OMOP}
+Deoarece perechile pozitive din setul OMOP provin din reacții documentate în prospecte, eticheta de referință permite evaluarea directă a modulului prin \emph{precision} și \emph{recall} pe toate cele 399 de perechi (182 de medicamente unice), fără a folosi datele la antrenare.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lrrrrrrrrr}
+\hline
+Subset / Reacție & Perechi & Precision & Recall & F1 & Accuracy & TP & FP & FN & TN \\
+\hline
+\textbf{Toate perechile (Global)} & 399 & \textbf{0.886} & \textbf{0.897} & \textbf{0.892} & \textbf{0.910} & 148 & 19 & 17 & 215 \\
+\textbf{Cu prospect FDA găsit} & 372 & \textbf{0.886} & \textbf{0.974} & \textbf{0.928} & \textbf{0.938} & 148 & 19 & 4 & 201 \\
+\hline
+\emph{acute\_myocardial\_infarction} & 102 & 0.972 & 0.972 & 0.972 & 0.980 & 35 & 1 & 1 & 65 \\
+\emph{acute\_liver\_injury} & 118 & 0.972 & 0.852 & 0.908 & 0.881 & 69 & 2 & 12 & 35 \\
+\emph{acute\_kidney\_injury} & 88 & 0.719 & 0.958 & 0.821 & 0.886 & 23 & 9 & 1 & 55 \\
+\emph{upper\_gi\_bleeding} & 91 & 0.750 & 0.875 & 0.808 & 0.890 & 21 & 7 & 3 & 60 \\
+\hline
+\end{tabular}
+\caption{Evaluarea modulului de detecție a noutății (\texttt{novelty.py}) pe setul OMOP (399 de perechi).}
+\label{tab:stage5Novelty}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage5_novelty_eval.png}
+\caption{Performanța modulului de noutate pe cele 4 reacții din OMOP și matricea de confuzie globală.}
+\label{fig:stage5Novelty}
+\end{figure}
+
+\subsection{Discuție și analiza erorilor}
+\begin{itemize}
+    \item \textbf{Acoperire și acuratețe ridicată:} Modulul identifică un prospect FDA activ pentru \textbf{93.2\%} dintre perechile OMOP (372/399), atingând global un scor \textbf{F1 = 0.892} (Precision 0.886, Recall 0.897). Pe perechile cu prospect disponibil, recall-ul ajunge la \textbf{0.974} (148 din 152 de reacții cunoscute detectate corect), iar pe cele 605 semnale FAERS ale aplicației 66.9\% sunt marcate ca \emph{on-label}, lăsând restul de 33.1\% candidate prioritare ca semnale noi.
+    \item \textbf{Cauza principală a semnalelor ratate (False Negatives):} Dintre cele 17 cazuri FN, \textbf{13 sunt medicamente retrase de pe piață} (de exemplu \emph{alatrofloxacin}, \emph{didanosine}, \emph{gemifloxacin}) care nu mai au un prospect activ în openFDA; pe medicamentele cu prospect activ rămân doar 4 omisiuni, datorate formulărilor clinice indirecte.
+    \item \textbf{Cauza alarmelor false (False Positives):} Cele 19 cazuri FP provin fie din mențiuni generale de precauție (de exemplu recomandarea monitorizării hepatice la pacienții cu afecțiuni preexistente), fie din actualizări ale prospectelor FDA publicate ulterior definirii setului de referință OMOP (2013).
+\end{itemize}
