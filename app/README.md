@@ -37,9 +37,9 @@ To demo them: sidebar → *Demo controls (mock AI)* → raise the simulated resp
 | `app.py` | Streamlit interface (the 4 pages above) |
 | `model_comparison.py` | Retrains the final Stage 2 models (same hyperparameters and seed as the notebooks in `stage2/`) and evaluates them on the test split for page 4 |
 | `model_comparison_stage3.py` | The same for the final Stage 3 models (`stage3/`), on the OMOP test and on EU-ADR; run as a script it recomputes `data/stage3_results.json` (bootstrap confidence intervals and paired tests, a few minutes), which the app only reads |
-| `fetch_faers.py` | Downloads real data from the openFDA FAERS API into `data/signals_faers.json` (~50 requests) |
+| `fetch_faers.py` | Downloads real data from the openFDA FAERS API into `data/signals_faers.json`: the 20 most reported events of 30 drugs + demo pairs, ~600 signals (~3,000 requests, cached) |
 | `signal_stats.py` | Standard pharmacovigilance statistics: PRR, ROR (+95% CI), IC, χ², Evans criterion, 12-month trend |
-| `real_model.py` | **The AI model used by the app** (PPI Milestone 3): the Stage 2 logistic regression trained on OMOP, running locally; score, priority, exact Shapley factor contributions and explanation. Details in `../doc/ppi/MODEL.md` |
+| `real_model.py` | **The AI model used by the app** (PPI Milestone 3): the Stage 4 logistic regression without the volume features (MIRPR Stage 5), trained on OMOP, running locally; score, priority, exact Shapley factor contributions and explanation. Details in `../doc/ppi/MODEL.md` |
 | `mock_model.py` | The **hard-coded** AI of Milestone 2, same interface; kept for comparison in `evals/` |
 
 ## What is real and what is hard-coded
@@ -48,7 +48,7 @@ To demo them: sidebar → *Demo controls (mock AI)* → raise the simulated resp
 - **AI (real model, since PPI Milestone 3):** the priority score, the factor contributions and the explanation text come from `real_model.py`. The recommended next steps are rule-based (by priority).
 - **Mocked:** only the duplicate-reports table on page 1 (deduplication is not implemented yet).
 
-To refresh the data: `python fetch_faers.py` (to monitor other pairs, edit `CANDIDATE_SIGNALS`).
+To refresh the data: `python fetch_faers.py --refresh` (set `OPENFDA_API_KEY`; to monitor other drugs, edit `MONITORED_DRUGS`).
 
 ## Known limitations (to address in the next stages)
 

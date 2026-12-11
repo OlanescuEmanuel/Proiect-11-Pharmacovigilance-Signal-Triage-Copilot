@@ -4,17 +4,17 @@ Test set: `cases.json` (11 cases, status: DRAFT - to be reviewed by the team and
 
 | Case | Expected priority | Real signal? | Mock | Model | Model's main reason |
 |---|---|---|---|---|---|
-| semaglutide → pancreatitis | High | yes | ✅ High (0.87) ✔ | ✅ High (0.69) ✔ | Reported more often than expected (IC = 2.82) |
-| montelukast → suicidal_ideation | High | yes | ✅ High (0.91) ✔ | ✅ High (0.65) ✔ | Statistical strength of the association (chi-square = 6,518) |
-| levofloxacin → tendon_rupture | High / Medium | yes | ✅ High (0.82) ✔ | ✅ High (0.77) ✔ | Reported more often than expected (IC = 4.40) |
-| atorvastatin → rhabdomyolysis | Medium | yes | ✅ Medium (0.68) ✔ | ❌ High (0.66) ✔ | Statistical strength of the association (chi-square = 6,368) |
-| pioglitazone → bladder_cancer | Medium | yes | ✅ Medium (0.55) ✔ | ❌ High (0.86) ✔ | Reported more often than expected (IC = 6.09) |
-| metformin → nausea | Low | yes | ✅ Low (0.12) ✘ | ❌ High (0.60) ✔ | Statistical strength of the association (chi-square = 11,956) |
-| atorvastatin → headache | Low | no | ✅ Low (0.08) ✔ | ❌ Medium (0.54) ✘ | Statistical strength of the association (chi-square = 1,060) |
-| caspofungin → acute_liver_injury | High / Medium | yes | ❌ Low (0.30) ✘ | ✅ High (0.69) ✔ | Reported more often than expected (IC = 3.08) |
-| disulfiram → upper_gi_bleeding | Low | no | ✅ Low (0.30) ✔ | ✅ Low (0.37) ✔ | Reported more often than expected (IC = -0.53) |
-| frovatriptan → acute_myocardial_infarction | High / Medium | yes | ❌ Low (0.30) ✘ | ❌ Low (0.33) ✘ | Reported more often than expected (IC = -1.82) |
-| prochlorperazine → acute_kidney_injury | Low | no | ✅ Low (0.30) ✔ | ❌ Medium (0.57) ✘ | Statistical strength of the association (chi-square = 624) |
+| semaglutide → pancreatitis | High | yes | ✅ High (0.87) ✔ | ✅ High (0.70) ✔ | Disproportionality (PRR = 6.37) |
+| montelukast → suicidal_ideation | High | yes | ✅ High (0.91) ✔ | ✅ High (0.67) ✔ | Disproportionality (PRR = 4.04) |
+| levofloxacin → tendon_rupture | High / Medium | yes | ✅ High (0.82) ✔ | ✅ High (0.89) ✔ | Disproportionality (PRR = 25.16) |
+| atorvastatin → rhabdomyolysis | Medium | yes | ✅ Medium (0.68) ✔ | ❌ High (0.68) ✔ | Disproportionality (PRR = 6.35) |
+| pioglitazone → bladder_cancer | Medium | yes | ✅ Medium (0.55) ✔ | ❌ High (0.96) ✔ | Disproportionality (PRR = 77.47) |
+| metformin → nausea | Low | yes | ✅ Low (0.12) ✘ | ❌ Medium (0.42) ✔ | Disproportionality (PRR = 1.86) |
+| atorvastatin → headache | Low | no | ✅ Low (0.08) ✔ | ❌ Medium (0.33) ✘ | Disproportionality (PRR = 1.24) |
+| caspofungin → acute_liver_injury | High / Medium | yes | ❌ Low (0.30) ✘ | ✅ High (0.79) ✔ | Disproportionality (PRR = 8.57) |
+| disulfiram → upper_gi_bleeding | Low | no | ✅ Low (0.30) ✔ | ✅ Low (0.23) ✔ | Disproportionality (PRR = 0.66) |
+| frovatriptan → acute_myocardial_infarction | High / Medium | yes | ❌ Low (0.30) ✘ | ❌ Low (0.11) ✘ | Disproportionality (PRR = 0.24) |
+| prochlorperazine → acute_kidney_injury | Low | no | ✅ Low (0.30) ✔ | ❌ Medium (0.47) ✘ | Disproportionality (PRR = 2.19) |
 
 **mock: priority 9 / 11 · real signal 8 / 11.**
 
