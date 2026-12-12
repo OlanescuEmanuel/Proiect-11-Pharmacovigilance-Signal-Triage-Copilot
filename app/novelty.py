@@ -50,15 +50,15 @@ EVENT_SYNONYMS = {
     ],
     "acute kidney injury": [
         "acute kidney injury", "acute renal failure", "renal failure",
-        "kidney failure", "renal impairment", "renal insufficiency",
-        "nephrotoxicity", "nephrotoxic", "interstitial nephritis",
-        "acute tubular necrosis", "oliguria", "anuria",
+        "kidney failure", "nephrotoxicity", "nephrotoxic",
+        "interstitial nephritis", "acute tubular necrosis",
+        "oliguria", "anuria",
     ],
     "upper gi bleeding": [
         "gastrointestinal bleeding", "gastrointestinal hemorrhage",
         "gastrointestinal haemorrhage", "gi bleeding", "gi hemorrhage",
         "gastric ulcer", "peptic ulcer", "duodenal ulcer", "gastric hemorrhage",
-        "hematemesis", "haematemesis", "melena", "melaena", "ulceration",
+        "hematemesis", "haematemesis", "melena", "melaena",
     ],
     "gastrointestinal haemorrhage": [
         "gastrointestinal haemorrhage", "gastrointestinal hemorrhage",
@@ -374,7 +374,7 @@ def novelty(drug, event):
     Check if `event` is mentioned in the FDA label of `drug`.
 
     Returns:
-        dict: {"on_label": bool, "section": str | None, "snippet": str | None}
+        dict: {"on_label": bool | None, "section": str | None, "snippet": str | None}
     """
     if not isinstance(drug, str) or not isinstance(event, str):
         return {"on_label": False, "section": None, "snippet": None}
@@ -388,7 +388,7 @@ def novelty(drug, event):
 
     sections = _fetch_label_sections(drug)
     if not sections:
-        return {"on_label": False, "section": None, "snippet": None}
+        return {"on_label": None, "section": None, "snippet": None}
 
     for sec in SECTIONS:
         text = sections.get(sec, "")
