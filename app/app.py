@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+import priority
 import real_model as ai_model
 import signal_stats
 
@@ -58,6 +59,8 @@ st.session_state.setdefault("ai_results", {})   # signal id -> {"ok", "predictio
 st.session_state.setdefault("overrides", {})    # signal id -> {"label", "note"} set by the expert
 st.session_state.setdefault("history", {})      # signal id -> previous overrides (for undo)
 st.session_state.setdefault("feedback", {})     # signal id -> {"useful": bool, "comment": str}
+for _k, _w in priority.DEFAULT_WEIGHTS.items():   # weights of the weighted priority (sidebar sliders)
+    st.session_state.setdefault(f"weight_{_k}", _w)
 ai_results = st.session_state.ai_results
 overrides = st.session_state.overrides
 
@@ -107,6 +110,35 @@ def final_priority(sid):
     return (prediction["label"], "AI") if prediction else ("Unavailable", "—")
 
 
+# ---------------------------------------------------------------- weighted priority (priority.py)
+@st.cache_data(show_spinner=False)
+def novelty_of(drug, event):
+    """Is the event in the drug's FDA label? None when the novelty module or the label is not available."""
+    return priority.lookup_novelty(drug, event)
+
+
+def current_weights():
+    return {k: st.session_state[f"weight_{k}"] for k in priority.COMPONENTS}
+
+
+def reset_weights():
+    for k, w in priority.DEFAULT_WEIGHTS.items():
+        st.session_state[f"weight_{k}"] = w
+
+
+def weighted_priority(sid):
+    """Components (0-1) and the weighted score of one signal, with the expert's current weights."""
+    r = by_id[sid]
+    novelty_result = novelty_of(r["signal"]["drug"], r["signal"]["event"])
+    comps = priority.components(r["signal"], r["stats"], ai_prediction(sid), END_MONTH, novelty_result)
+    return comps, priority.weighted_score(comps, current_weights()), novelty_result
+
+
+def novelty_text(novelty_result):
+    on_label = novelty_result.get("on_label") if novelty_result else None
+    return {True: "on label", False: "🆕 new", None: "unknown"}[on_label]
+
+
 def open_packet(sid):
     st.session_state.selected_signal = sid
     st.session_state.page = PAGES[2]
@@ -130,6 +162,21 @@ with st.sidebar:
             "4 statistics that do not depend on how much a drug is used: PRR, IC, the 12-month trend and "
             "the share of patients under 40."
         )
+    with st.expander("⚖️ Weighted priority (your weights)", expanded=False):
+        st.caption("How much each component counts in the **weighted priority** of the triage list. "
+                   "The weights are rescaled to sum to 100%.")
+        for k in priority.COMPONENTS:
+            st.slider(priority.COMPONENT_NAMES[k], 0.0, 1.0, step=0.05, key=f"weight_{k}",
+                      help=priority.COMPONENT_HELP[k])
+        total = sum(current_weights().values())
+        if total:
+            st.caption(" · ".join(f"{priority.COMPONENT_NAMES[k].split(' (')[0]} {w / total:.0%}"
+                                  for k, w in current_weights().items()))
+        else:
+            st.warning("All weights are 0: the weighted priority is not computed.")
+        st.button("Reset to the defaults (EMA GVP IX)", on_click=reset_weights,
+                  help="AI evidence 40%, seriousness, trend and novelty 20% each: evidence first (signal "
+                       "validation), then the three prioritisation criteria of EMA GVP Module IX, equally.")
     with st.expander("🧪 Demo controls (simulate a slow / failing service)", expanded=False):
         st.slider("Simulated AI response time (s)", 0.0, 10.0, 1.0, 0.5, key="latency",
                   help="Increase it to see the waiting state.")
@@ -252,7 +299,10 @@ def page_triage():
     m2.metric("🟠 Medium priority", counts["Medium"])
     m3.metric("🟢 Low priority", counts["Low"])
 
-    f1, f2, f3, f4 = st.columns([2, 2, 2, 1.5])
+    f0, f1, f2, f3, f4 = st.columns([1.8, 2, 2, 2, 1.5])
+    sort_by = f0.radio("Order by", ["AI priority band", "Weighted priority"], key="sort_by",
+                       help="Weighted priority: AI evidence, seriousness, trend and novelty, with the weights "
+                            "of the sidebar (⚖️ Weighted priority).")
     drugs = f1.multiselect("Drug", DRUGS, format_func=str.capitalize, placeholder="All drugs")
     search = f2.text_input("Adverse event contains", placeholder="e.g. kidney, rupture…").strip().upper()
     options = PRIORITIES + (["Unavailable"] if failed else [])
@@ -267,8 +317,11 @@ def page_triage():
         signal = r["signal"]
         if (label in levels and (prediction is None or prediction["score"] >= min_score)
                 and (not drugs or signal["drug"] in drugs) and search in signal["event"]):
-            visible.append((sid, r, prediction, label, source))
-    visible.sort(key=lambda v: (PRIORITY_RANK[v[3]], -(v[2]["score"] if v[2] else 0), -v[1]["stats"]["prr"]))
+            visible.append((sid, r, prediction, label, source, weighted_priority(sid)))
+    if sort_by == "Weighted priority":
+        visible.sort(key=lambda v: (v[5][1]["score"] is None, -(v[5][1]["score"] or 0), -v[1]["stats"]["prr"]))
+    else:
+        visible.sort(key=lambda v: (PRIORITY_RANK[v[3]], -(v[2]["score"] if v[2] else 0), -v[1]["stats"]["prr"]))
 
     if not visible:
         st.info("No signal matches the filters.")
@@ -277,6 +330,7 @@ def page_triage():
         "Priority": label,
         "Set by": "Expert ✎" if source == "Expert" else source,
         "AI score": prediction["score"] if prediction else None,
+        "Weighted priority": weighted[1]["score"],
         "Drug": r["signal"]["drug"].capitalize(),
         "Adverse event": r["signal"]["event"].capitalize(),
         "Cases": r["stats"]["cases"],
@@ -286,8 +340,9 @@ def page_triage():
         "Serious %": round(r["stats"]["serious_pct"], 1),
         "Countries": r["signal"].get("n_countries"),
         "Trend 12m": (f"{r['stats']['trend_12m']:+.0%}" if r["stats"]["trend_12m"] is not None else "n/a"),
+        "In FDA label": novelty_text(weighted[2]),
         "Classic rule": "signal" if r["stats"]["evans_signal"] else "—",
-    } for _, r, prediction, label, source in visible])
+    } for _, r, prediction, label, source, weighted in visible])
 
     st.caption(f"Showing {len(visible):,} of {len(all_ids):,} signals, most important first. "
                "Select a row to open its Signal Packet.")
@@ -296,7 +351,10 @@ def page_triage():
         hide_index=True, width="stretch", height=min(38 + 35 * len(table), 560),
         on_select="rerun", selection_mode="single-row",
         column_config={"AI score": st.column_config.ProgressColumn(
-            "AI score", min_value=0, max_value=1, format="%.2f")},
+            "AI score", min_value=0, max_value=1, format="%.2f"),
+            "Weighted priority": st.column_config.ProgressColumn(
+                "Weighted priority", min_value=0, max_value=1, format="%.2f",
+                help="AI evidence, seriousness, trend and novelty, weighted with the sidebar sliders.")},
     )
     if event.selection.rows:
         sid, r = visible[event.selection.rows[0]][:2]
@@ -312,7 +370,11 @@ def page_triage():
             "This is the non-AI baseline the model must beat.  \n"
             "- **AI score** — estimated probability that the signal is clinically relevant and "
             "needs attention, from a logistic regression trained on 239 expert-labelled pairs (OMOP).  \n"
-            "- **Set by** — *AI* if the priority is the AI suggestion, *Expert ✎* if you changed it."
+            "- **Set by** — *AI* if the priority is the AI suggestion, *Expert ✎* if you changed it.  \n"
+            "- **Weighted priority** — your ranking: a weighted average of AI evidence, seriousness, "
+            "12-month trend and novelty (each 0–1), with the weights of the sidebar. A component that cannot "
+            "be computed is left out and the other weights are rescaled. The Signal Packet shows the breakdown.  \n"
+            "- **In FDA label** — whether the event is already in the drug's FDA label (*new* = not listed)."
         )
 
 
@@ -434,6 +496,50 @@ def page_packet():
                                                      key=f"feedback_comment_{signal_id}")
                 st.caption(f"Feedback recorded: {'👍 useful' if given['useful'] else '👎 not useful'}. Thank you.")
 
+    # weighted priority: why this signal is where it is in the expert's ranking
+    with st.container(border=True):
+        st.markdown("**Weighted priority — why is it ranked here?**")
+        comps, weighted, novelty_result = weighted_priority(signal_id)
+        if weighted["score"] is None:
+            st.warning("No weighted component is available (all weights 0 or no data).")
+        else:
+            rank_text = None
+            if all(sid in ai_results for sid in all_ids):     # rank only against a fully scored list
+                ranking = priority.rank([(sid, weighted_priority(sid)[0]) for sid in all_ids], current_weights())
+                position = [sid for sid, _ in ranking].index(signal_id) + 1
+                rank_text = f"rank {position} of {len(all_ids)}"
+            w1, w2 = st.columns([1, 3])
+            w1.metric("Weighted priority", f"{weighted['score']:.2f}", rank_text, delta_color="off")
+            total = sum(current_weights()[k] for k in weighted["used"])
+            parts = pd.DataFrame([{
+                "Component": priority.COMPONENT_NAMES[k],
+                "Value (0–1)": comps[k],
+                "Weight": current_weights()[k] / total,
+                "Contribution": weighted["contributions"][k],
+            } for k in weighted["used"]])
+            bars = alt.Chart(parts).mark_bar(size=22, cornerRadius=3, color="#2b6cb0").encode(
+                y=alt.Y("Component:N", sort=list(parts["Component"]), title=None,
+                        axis=alt.Axis(labelLimit=300, labelFontSize=13)),
+                x=alt.X("Contribution:Q", title="Contribution to the weighted priority (weight × value)",
+                        scale=alt.Scale(domain=[0, 1])),
+                tooltip=["Component", alt.Tooltip("Value (0–1):Q", format=".2f"),
+                         alt.Tooltip("Weight:Q", format=".0%"), alt.Tooltip("Contribution:Q", format=".3f")])
+            text = bars.mark_text(align="left", dx=5, fontSize=12, fontWeight="bold", color="#444").encode(
+                text=alt.Text("Contribution:Q", format=".2f"))
+            w2.altair_chart((bars + text).properties(height=max(120, 40 * len(parts))), use_container_width=True)
+            st.dataframe(parts.style.format({"Value (0–1)": "{:.2f}", "Weight": "{:.0%}", "Contribution": "{:.3f}"}),
+                         hide_index=True, width="stretch")
+            st.caption("The contributions add up to the weighted priority. Change the weights in the sidebar "
+                       "(⚖️ Weighted priority); the AI band above does not change.")
+        if weighted["missing"]:
+            st.info("Not available, left out (the other weights are rescaled): "
+                    + ", ".join(priority.COMPONENT_NAMES[k] for k in weighted["missing"]) + ".")
+        if novelty_result and novelty_result.get("on_label"):
+            st.caption(f"In the FDA label ({novelty_result.get('section') or 'label'}): "
+                       f"“…{novelty_result.get('snippet') or ''}…”")
+        elif novelty_result and novelty_result.get("on_label") is False:
+            st.caption("🆕 Not found in the drug's FDA label (boxed warning, warnings, adverse reactions).")
+
     # expert decision: the human has the last word
     with st.container(border=True):
         st.markdown("**Your assessment** — the AI suggests, you decide.")
@@ -517,11 +623,15 @@ def page_packet():
     else:
         st.warning("Recommendations are generated by the AI model and are not available right now.")
 
+    comps, weighted, novelty_result = weighted_priority(signal_id)
     st.download_button("⬇ Download Signal Packet (JSON)", file_name=f"signal_packet_{signal_id}.json",
                        mime="application/json",
                        data=json.dumps({"signal": f"{signal['drug']} - {signal['event']}",
                                         "description": description(signal, stats).replace("**", ""),
                                         "ai_prediction": prediction,
+                                        "weighted_priority": {**weighted, "components": comps,
+                                                              "weights": current_weights(),
+                                                              "novelty": novelty_result},
                                         "expert_priority": overrides.get(signal_id),
                                         "feedback": st.session_state.feedback.get(signal_id),
                                         "statistics": stats,
@@ -735,9 +845,138 @@ def comparison_stage3():
                "probability that the pair is a real signal.")
 
 
+def comparison_stage4():
+    import model_comparison
+    import model_comparison_stage4 as stage4
+
+    st.subheader("Stage 4 — final comparison: 7 models, 16 features, 166 test pairs")
+    st.caption("The final model of every team member (`stage4/` notebooks) is retrained on the **239 train pairs** "
+               "with the 16 Stage 4 features and evaluated on the OMOP test split, the EU-ADR external test and "
+               "both together (**166 pairs never used for training or tuning**). Threshold "
+               f"**{stage4.THRESHOLD}**, 95% confidence intervals and paired tests by bootstrap (1000 resamples). "
+               "The model of the app is chosen with a rule fixed in advance: **the simplest model is kept unless a "
+               "more complex one is significantly better** on ROC-AUC on the 166 pairs. "
+               "In Stage 5 the app uses this logistic regression **without the 4 volume features** (reports, "
+               "countries, χ², reports of the drug): −0.010 ROC-AUC on the 166 pairs, 95% CI [−0.054, +0.036], "
+               "so the same quality, and it no longer confuses a widely used drug with a real signal.")
+    results = stage4.load_precomputed()
+    if results is None:
+        st.error("`data/stage4_results.json` is missing — run `python model_comparison_stage4.py` "
+                 "(a few minutes) to compute it.")
+        return
+
+    labels = stage4.TEST_SETS
+    key = st.radio("Test set", list(labels), format_func=labels.get, horizontal=True, key="s4_set")
+    part = results[key]
+    stats, paired, models = part["metrics"], part["paired"], results["models"]
+    methods = list(stats)
+    chosen = results["chosen"]
+
+    def test(a, b):
+        t = paired.get(f"{a} vs {b}")
+        if t is None:                         # stored the other way round: flip it
+            t = paired[f"{b} vs {a}"]
+            t = {**t, "a": a, "b": b, "difference": -t["difference"], "ci_low": -t["ci_high"],
+                 "ci_high": -t["ci_low"], "a_better_share": 1 - t["a_better_share"]}
+        return t
+
+    best = max(models, key=lambda m: stats[m]["roc_auc"][0])
+    vs_ror = test(chosen, stage4.BASELINES[1])
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Model chosen for the app", chosen, "{:.3f}  [{:.2f}–{:.2f}] ROC-AUC".format(*stats[chosen]["roc_auc"]),
+              delta_color="off")
+    if best == chosen:
+        c2.metric("Highest ROC-AUC", best, "the chosen model", delta_color="off")
+    else:
+        gap = test(best, chosen)
+        c2.metric(f"Highest ROC-AUC: {best}", "significant" if gap["clear_difference"] else "not significant",
+                  f"{gap['difference']:+.3f}  [{gap['ci_low']:+.3f}, {gap['ci_high']:+.3f}] vs {chosen}",
+                  delta_color="off")
+    c3.metric(f"{chosen} vs ROR ranking", "Yes" if vs_ror["clear_difference"] else "No",
+              f"{vs_ror['difference']:+.3f}  [{vs_ror['ci_low']:+.3f}, {vs_ror['ci_high']:+.3f}]", delta_color="off")
+
+    st.subheader("1. Performance — metrics with 95% confidence intervals")
+    columns = {"precision": "precision", "recall": "recall", "f1": "F1", "roc_auc": "ROC-AUC", "pr_auc": "PR-AUC",
+               "precision@10": "precision@10"}
+    table = pd.DataFrame({name: {columns[m]: "{:.3f}  [{:.2f}–{:.2f}]".format(*stats[name][m]) for m in columns}
+                          for name in methods}).T
+    best_cells = pd.DataFrame("", index=table.index, columns=table.columns)
+    for m, column in columns.items():
+        best_cells.loc[max(methods, key=lambda name: stats[name][m][0]), column] = "background-color: #2e7d3240"
+    st.dataframe(table.style.apply(lambda _: best_cells, axis=None), width="stretch")
+    st.caption(f"Precision, recall and F1 at score ≥ {stage4.THRESHOLD} (Evans: its own rule; ROR: ROR ≥ 2). "
+               "Green = highest value; the intervals overlap, so read the paired tests below.")
+
+    auc = pd.DataFrame([{"method": name, "ROC-AUC": v[0], "low": v[1], "high": v[2],
+                         "kind": "baseline" if name in stage4.BASELINES else
+                         ("chosen" if name == chosen else "model")}
+                        for name, m in stats.items() for v in [m["roc_auc"]]])
+    base = alt.Chart(auc).encode(y=alt.Y("method:N", sort=methods, title=None, axis=alt.Axis(labelLimit=300)),
+                                 color=alt.Color("kind:N", scale=alt.Scale(domain=["chosen", "model", "baseline"],
+                                                 range=["#d64545", "#2b6cb0", "#999999"]), title=None))
+    whiskers = base.mark_rule(strokeWidth=2).encode(
+        x=alt.X("low:Q", title="ROC-AUC (95% confidence interval)", scale=alt.Scale(domain=[0.5, 1.0])), x2="high:Q")
+    points = base.mark_point(filled=True, size=90).encode(
+        x="ROC-AUC:Q", tooltip=["method", alt.Tooltip("ROC-AUC:Q", format=".3f"),
+                                alt.Tooltip("low:Q", format=".2f"), alt.Tooltip("high:Q", format=".2f")])
+    st.altair_chart(alt.layer(whiskers, points).properties(height=300), use_container_width=True)
+
+    st.subheader("2. Are the differences real? (paired bootstrap on ROC-AUC)")
+    against = st.selectbox("Compare every method with", methods, index=methods.index(chosen), key="s4_against")
+    tests = pd.DataFrame([{
+        "method": name, "difference vs " + against: t["difference"],
+        "95% interval": f"[{t['ci_low']:+.3f}, {t['ci_high']:+.3f}]",
+        "better in": f"{t['a_better_share']:.0%} of resamples",
+        "clear difference": "✅ yes" if t["clear_difference"] else "— no",
+    } for name in methods if name != against for t in [test(name, against)]])
+    st.dataframe(tests.style.format({"difference vs " + against: "{:+.3f}"}), width="stretch", hide_index=True)
+    st.caption("If the interval contains 0 the difference is not statistically clear. On the 166 pairs no team "
+               "model is significantly better than another; all are significantly better than the Evans rule.")
+
+    st.subheader("3. Size, speed and explainability")
+    cost = pd.DataFrame(results["cost"]).T.loc[models]
+    cost = cost.rename(columns={"author": "author", "size_kb": "size (KB)", "train_ms": "training (ms)",
+                                "used_features": "features used", "shap": "SHAP explanation"})
+    st.dataframe(cost[["author", "size (KB)", "training (ms)", "features used", "SHAP explanation"]].style.format(
+        {"size (KB)": "{:,.1f}", "training (ms)": "{:,.0f}"}), width="stretch")
+    st.caption("Measured on this computer when the results file was written. Fewer features = fewer openFDA queries "
+               "per pair; an exact SHAP explanation is what the Signal Packet shows.")
+
+    left, right = st.columns(2)
+    scores = {name: np.asarray(v) for name, v in part["scores"].items()}
+    pairs = pd.DataFrame(part["table"]).assign(evans_signal=scores[stage4.BASELINES[0]].astype(int))
+    with left:
+        st.subheader("4. ROC curves")
+        shown = st.multiselect("Methods", methods, default=list(dict.fromkeys([chosen, best] + stage4.BASELINES)),
+                               key="s4_roc")
+        roc = model_comparison.roc_points(pairs["label"], {n: scores[n] for n in shown})
+        diagonal = alt.Chart(pd.DataFrame({"FPR": [0, 1], "TPR": [0, 1]})).mark_line(
+            strokeDash=[4, 4], color="gray").encode(x="FPR", y="TPR")
+        st.altair_chart(diagonal + alt.Chart(roc).mark_line(interpolate="step-after").encode(
+            x=alt.X("FPR:Q", title="False alarm rate (FPR)"),
+            y=alt.Y("TPR:Q", title="Real signals found (recall)"),
+            color=alt.Color("model:N", sort=shown, legend=alt.Legend(orient="bottom", columns=1)),
+        ).properties(height=340), use_container_width=True)
+    with right:
+        st.subheader("5. Confusion matrix")
+        picked = st.selectbox("Model", methods, index=methods.index(chosen), key="s4_model")
+        decided = stage4.decision(picked, pairs, scores[picked])
+        y = pairs["label"].to_numpy()
+        tp, fn = int(((y == 1) & (decided == 1)).sum()), int(((y == 1) & (decided == 0)).sum())
+        fp, tn = int(((y == 0) & (decided == 1)).sum()), int(((y == 0) & (decided == 0)).sum())
+        st.dataframe(pd.DataFrame([[tp, fn], [fp, tn]], index=["Real signal (1)", "Not a signal (0)"],
+                                  columns=["Predicted: signal", "Predicted: not"]), width="stretch")
+        st.markdown(f"- **{tp}** real signals found, **{fn}** missed  \n"
+                    f"- **{fp}** false alarms, **{tn}** correctly rejected")
+
+
 def page_model_comparison():
     st.header("Model comparison — which model finds real signals best?")
-    tab3, tab2 = st.tabs(["Stage 3 — full dataset, confidence intervals, EU-ADR", "Stage 2 — small data (first results)"])
+    tab4, tab3, tab2 = st.tabs(["Stage 4 — final comparison, model of the app",
+                                "Stage 3 — full dataset, confidence intervals, EU-ADR",
+                                "Stage 2 — small data (first results)"])
+    with tab4:
+        comparison_stage4()
     with tab3:
         comparison_stage3()
     with tab2:
