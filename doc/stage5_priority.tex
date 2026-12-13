@@ -1,0 +1,99 @@
+% Etapa 5 — Prioritatea ponderată și analiza statistică (Iacob Otniel-Viorel)
+% Inclus în doc/main.tex, în capitolul „Etapa 5”, cu \input{stage5_priority}
+% Cod: app/priority.py, app/app.py | Teste: app/tests/test_priority.py | Analiză: app/stage5/priority_analysis.ipynb
+
+\section{Prioritatea ponderată a semnalelor (Iacob Otniel-Viorel)}
+\label{section:stage5_priority}
+
+Modelul aplicației răspunde la o singură întrebare: \emph{cât de probabil este ca reacția să fie reală?} Pentru triaj, expertul are nevoie de mai mult: un semnal grav, nou și în creștere trebuie văzut înaintea unuia la fel de probabil, dar benign, cunoscut și stabil. Beneficiarul (Nagarro) a cerut de aceea o \textbf{prioritate pe care expertul o poate ajusta}, cu explicația fiecărei componente.
+
+\subsection{Formula și componentele}
+Modulul \texttt{app/priority.py} combină patru componente, fiecare între 0 și 1 (mai mare = mai urgent):
+\begin{itemize}
+    \item \textbf{dovada AI} $c_{\mathrm{AI}}$: probabilitatea dată de modelul aplicației (\texttt{real\_model.predict()["score"]});
+    \item \textbf{seriozitatea} $c_{\mathrm{ser}} = (\%\,\text{grave} + \%\,\text{decese}) / 200$: gravitatea medie a rapoartelor (0 = nicio raportare gravă, 0.5 = toate grave, 1 = toate fatale);
+    \item \textbf{trendul} $c_{\mathrm{tr}}$: variația rapoartelor din ultimele 12 luni față de cele 12 dinainte, ambele ferestre terminându-se în ultima lună a datelor; $-100\% \rightarrow 0$, fără schimbare $\rightarrow 0.5$, $+100\%$ sau mai mult $\rightarrow 1$, liniar între ele. Semnul este pozitiv intenționat: în model trendul are pondere negativă (în OMOP reacțiile reale sunt vechi, cu rapoarte stabile sau în scădere), dar pentru triaj un semnal în creștere este mai urgent;
+    \item \textbf{noutatea} $c_{\mathrm{nou}}$: 1 dacă reacția nu este în prospectul FDA al medicamentului, 0 dacă este (modulul de noutate, Secțiunea~\ref{section:stage5_novelty}); necunoscută dacă medicamentul nu are prospect FDA.
+\end{itemize}
+\begin{equation}
+\text{prioritate} = \frac{\sum_{k \in K} w_k\, c_k}{\sum_{k \in K} w_k}, \qquad K = \{k : c_k \text{ este cunoscută},\ w_k > 0\}.
+\end{equation}
+O componentă care nu poate fi calculată (de exemplu noutatea unui medicament fără prospect FDA sau trendul unei perechi fără rapoarte în ultimii doi ani) \textbf{este lăsată deoparte, iar ponderile rămase sunt renormalizate}: un semnal nu coboară în listă doar pentru că o informație lipsește, iar aplicația afișează ce componente au fost folosite. Funcția întoarce scorul și \textbf{contribuția fiecărei componente} ($w_k c_k / \sum w$, cu suma egală cu scorul), adică răspunsul la întrebarea „de ce a fost prioritizat?”. Modulul are 25 de teste unitare (\texttt{app/tests/test\_priority.py}).
+
+\subsection{Ponderile implicite: EMA GVP Modulul IX}
+Ghidul european de farmacovigilență pentru managementul semnalelor \cite{ema_gvp9} separă două etape. \textbf{Validarea} verifică dacă există suficiente dovezi pentru o asociere cauzală nouă; aceasta este exact estimarea modelului, deci dovada AI are cea mai mare pondere, \textbf{0.4}: un semnal nesusținut de date nu trebuie să ajungă în capul listei doar pentru că este grav sau nou. \textbf{Prioritizarea} semnalelor validate ține cont de impactul asupra pacienților (gravitate, evoluție), de faptul că reacția este sau nu deja în informațiile despre produs (noutate) și de schimbări în timp, cum ar fi creșterea numărului de raportări (trend). Ghidul nu ordonează aceste criterii, așa că ele împart restul în mod egal, \textbf{0.2 fiecare}. Al patrulea criteriu al ghidului, impactul asupra sănătății publice (câți pacienți sunt expuși), nu este o componentă: FAERS nu are date de expunere, iar modelul aplicației exclude trăsăturile de volum din același motiv.
+
+\subsection{Integrarea în aplicație}
+În bara laterală, expertul are câte un \textbf{slider} pentru fiecare pondere (0--1, afișate și ca procente după renormalizare) și un buton de revenire la valorile implicite. Pagina de triaj are o coloană \emph{Weighted priority}, coloana \emph{In FDA label} și opțiunea de a ordona lista după prioritatea ponderată în locul benzii AI (High / Medium / Low), care rămâne neschimbată, la fel ca prioritatea setată manual de expert. În Signal Packet, secțiunea \emph{Weighted priority — why is it ranked here?} arată scorul, locul în listă, contribuția fiecărei componente (grafic și tabel), componentele lipsă și fragmentul din prospect găsit de modulul de noutate; toate acestea sunt incluse și în exportul JSON al pachetului. Pagina \emph{Model comparison} are în plus un tab \emph{Stage 4}, cu comparația finală a celor 7 modele, citită dintr-un fișier precalculat (\texttt{app/}\allowbreak\texttt{model\_comparison\_}\allowbreak\texttt{stage4.py}).
+
+\section{Analiza statistică (Iacob Otniel-Viorel)}
+\label{section:stage5_stats}
+
+Toate intervalele sunt de 95\%, obținute prin bootstrap \cite{efron1993} cu 1000 de re-eșantionări ale perechilor (seed 42, aceeași funcție ca în modulul comun \texttt{evaluate.py}). Calculele se află în \texttt{app/stage5}, în notebook-ul \texttt{priority\_analysis}.
+
+\subsection{Modelul aplicației}
+Comparația finală din Etapa 4 (Secțiunea~\ref{section:stage4_final}, Tabelul~\ref{tab:stage4FinalPaired}) a arătat, pe cele 166 de perechi de test (OMOP + EU-ADR), că \textbf{niciun model al echipei nu este semnificativ mai bun decât altul} (toate cele 21 de diferențe de ROC-AUC au intervale care conțin 0) și că toate sunt semnificativ peste regula Evans. Regula fixată înainte de test (modelul cel mai simplu, dacă altul nu este semnificativ mai bun) a ales regresia logistică. În Etapa 5, modelul aplicației este aceeași regresie fără cele 4 trăsături de volum; testul pereche pe aceleași 166 de perechi arată că \textbf{nu pierde calitate}: $-0.010$ ROC-AUC față de modelul din Etapa 4, interval $[-0.054, +0.036]$. În schimb, devine \textbf{semnificativ mai bun decât ordonarea după ROR}: $+0.013$, interval $[+0.001, +0.025]$, singurul model al echipei cu un avantaj demonstrat față de ROR pe toate cele 166 de perechi. Diferența este mică, iar concluzia practică rămâne cea din Etapa 4: câștigul modelului este explicația și stabilitatea, nu un salt de performanță.
+
+\subsection{Modulul de noutate}
+Tabelul~\ref{tab:stage5NoveltyCI} adaugă intervale de încredere la evaluarea modulului de noutate (Tabelul~\ref{tab:stage5Novelty}). Pe OMOP intervalele sunt înguste, dar estimarea este optimistă, deoarece sinonimele modulului au fost scrise pentru reacțiile OMOP. \textbf{Estimarea onestă este cea de pe EU-ADR}: precizia rămâne mare (0.905, $[0.75, 1.00]$), deci când modulul spune „în prospect” are aproape mereu dreptate, dar recall-ul este 0.528 ($[0.37, 0.69]$): aproximativ jumătate dintre reacțiile din prospect nu sunt găsite și apar ca „noi”. Pentru prioritate, eroarea este în direcția sigură (un semnal cunoscut urcă, nu unul nou coboară), dar componenta trebuie citită împreună cu fragmentul din prospect, pe care aplicația îl afișează.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lrccc}
+\hline
+Set & Perechi & Precision & Recall & F1 \\
+\hline
+OMOP (toate) & 399 & 0.943 {\scriptsize[0.91, 0.98]} & 0.897 {\scriptsize[0.85, 0.94]} & 0.919 {\scriptsize[0.89, 0.95]} \\
+OMOP cu prospect FDA & 372 & 0.943 {\scriptsize[0.90, 0.98]} & 0.974 {\scriptsize[0.95, 1.00]} & 0.958 {\scriptsize[0.93, 0.98]} \\
+OMOP test & 80 & 0.969 {\scriptsize[0.90, 1.00]} & 0.939 {\scriptsize[0.84, 1.00]} & 0.954 {\scriptsize[0.89, 1.00]} \\
+\textbf{EU-ADR (extern)} & 86 & 0.905 {\scriptsize[0.75, 1.00]} & \textbf{0.528} {\scriptsize[0.37, 0.69]} & \textbf{0.667} {\scriptsize[0.51, 0.79]} \\
+EU-ADR cu prospect FDA & 80 & 0.905 {\scriptsize[0.77, 1.00]} & 0.613 {\scriptsize[0.43, 0.79]} & 0.731 {\scriptsize[0.58, 0.86]} \\
+\hline
+\end{tabular}
+\caption{Modulul de noutate: metricile din Tabelul~\ref{tab:stage5Novelty} cu intervale de încredere 95\% (bootstrap, 1000 de re-eșantionări). Clasa pozitivă: reacția este în prospect.}
+\label{tab:stage5NoveltyCI}
+\end{table}
+
+\subsection{Prioritatea ponderată pe cele 605 semnale ale aplicației}
+\textbf{Componentele sunt complementare.} Corelațiile Spearman dintre componente sunt mici: între $-0.28$ (seriozitate și trend) și $0.24$ (dovada AI și seriozitate), iar noutatea este practic necorelată cu celelalte ($|\rho| \leq 0.06$). Fiecare componentă aduce deci o informație pe care celelalte nu o au. Noutatea este cunoscută pentru toate cele 605 semnale (201 noi, 404 în prospect), iar trendul lipsește pentru 2 semnale fără rapoarte în ultimii doi ani.
+
+\textbf{Sensibilitatea clasamentului.} Tabelul~\ref{tab:stage5Sensitivity} compară clasamentul cu ponderile implicite cu cel din alte scenarii, prin Kendall $\tau$ pe toate semnalele și prin numărul de semnale comune în primele 20 / 50 (începutul listei, pe care expertul îl citește efectiv). Trei observații:
+\begin{itemize}
+    \item \textbf{Prioritatea ponderată schimbă efectiv lista:} față de ordonarea doar după scorul AI, doar 4 din primele 20 de semnale sunt comune ($\tau = 0.45$). În primele 20 sunt acum doar semnale noi (față de 4 la ordonarea după AI), toate în banda AI \emph{High}, cu o seriozitate și un trend mediu mai mari decât media celor 605 semnale (Figura~\ref{fig:stage5Priority}).
+    \item \textbf{Noutatea acționează ca un prag:} fiind binară, o reacție nouă primește dintr-o dată 0.2 puncte, mai mult decât diferențele obișnuite la celelalte componente. Eliminarea ei lasă doar 6 din primele 20 de semnale, iar a dovezii AI doar 8; seriozitatea și trendul schimbă 3--4 semnale din 20. Este comportamentul cerut (semnalele noi și susținute de date urcă), dar o potrivire greșită a modulului de noutate costă 0.2 puncte, de aceea recall-ul său pe EU-ADR contează.
+    \item \textbf{Ajustările fine sunt stabile:} o mișcare de $+0.1$ a oricărei ponderi schimbă cel mult un semnal din primele 20 ($\tau \geq 0.93$). La 200 de perturbări aleatoare ale tuturor ponderilor în jurul valorilor implicite (Dirichlet, abatere standard $\approx 0.06$--$0.07$), mediana suprapunerii top-20 este 19/20 (percentila 5: 15/20), iar primele 10 semnale rămân în top 20 în toate extragerile.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lccc}
+\hline
+Scenariu (față de 0.4 / 0.2 / 0.2 / 0.2) & Kendall $\tau$ & Top 20 comun & Top 50 comun \\
+\hline
+Doar scorul AI & 0.454 & 4 & 20 \\
+Ponderi egale (0.25) & 0.861 & 19 & 39 \\
+Fără dovada AI & 0.574 & 8 & 19 \\
+Fără seriozitate & 0.865 & 17 & 39 \\
+Fără trend & 0.836 & 16 & 41 \\
+Fără noutate & 0.605 & 6 & 21 \\
+Dovada AI $+0.1$ & 0.949 & 19 & 45 \\
+Seriozitate $+0.1$ & 0.940 & 20 & 45 \\
+Trend $+0.1$ & 0.926 & 19 & 44 \\
+Noutate $+0.1$ & 0.956 & 20 & 44 \\
+\hline
+\end{tabular}
+\caption{Sensibilitatea clasamentului celor 605 semnale la ponderi: Kendall $\tau$ între scoruri și numărul de semnale comune la începutul listei, față de ponderile implicite.}
+\label{tab:stage5Sensitivity}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/stage5_priority.png}
+\caption{Stânga: primele 20 de semnale cu ponderile implicite și contribuția fiecărei componente (suma = prioritatea ponderată; la primele două trendul lipsește și ponderile rămase sunt rescalate). Dreapta: câte dintre primele 20 / 50 de semnale rămân la începutul listei în fiecare scenariu din Tabelul~\ref{tab:stage5Sensitivity}.}
+\label{fig:stage5Priority}
+\end{figure}
+
+\subsection{Concluzii și limite}
+Prioritatea ponderată face ca lista să urmeze criteriile GVP~IX, nu doar probabilitatea modelului, rămâne explicabilă (contribuții care se adună la scor) și este stabilă la ajustări mici. Limitele sunt: ponderile implicite sunt o alegere argumentată din ghid, nu învățată din date (nu există un set de referință cu priorități reale de triaj, iar pe OMOP reacțiile reale sunt, prin construcție, în prospect, deci noutatea nu poate fi validată acolo); noutatea binară acționează ca un prag și moștenește erorile modulului de noutate; seriozitatea și trendul vin din raportări spontane, influențate de publicitate și litigii (de exemplu valul de rapoarte de boală renală cronică pentru inhibitorii de pompă de protoni). Toate acestea sunt motive pentru care prioritatea este o sugestie, iar expertul are ultimul cuvânt.
