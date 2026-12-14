@@ -82,7 +82,24 @@ EVENT_SYNONYMS = {
         "abdominal pain upper", "upper abdominal pain", "epigastric pain",
     ],
     "colitis ulcerative": [
-        "colitis ulcerative", "ulcerative colitis",
+        "colitis ulcerative", "ulcerative colitis", "inflammatory bowel disease",
+    ],
+    # Terms of the app's signals that the labels write with a broader or different word (Stage 5 fix)
+    "crohn's disease": [
+        "crohn's disease", "crohn disease", "inflammatory bowel disease",
+    ],
+    "unintended pregnancy": [
+        "unintended pregnancy", "unplanned pregnancy", "contraindicated in pregnancy",
+        "pregnancy prevention",
+    ],
+    "anger": [
+        "anger", "aggression", "hostility",
+    ],
+    "type 2 diabetes mellitus": [
+        "type 2 diabetes mellitus", "diabetes mellitus", "hyperglycemia", "hyperglycaemia",
+    ],
+    "fungal infection": [
+        "fungal infection", "mycotic infection", "candidiasis", "yeast infection",
     ],
     "pyrexia": [
         "pyrexia", "fever",
@@ -141,6 +158,7 @@ EVENT_SYNONYMS = {
     ],
     "suicide attempt": [
         "suicide attempt", "suicidal behavior", "suicidal behaviour",
+        "suicidal thoughts and behavior", "suicidal thoughts and behaviour",
     ],
     "completed suicide": [
         "completed suicide", "suicide",

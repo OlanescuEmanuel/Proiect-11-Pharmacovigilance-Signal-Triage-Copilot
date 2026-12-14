@@ -1,0 +1,50 @@
+% Etapa 5 — Integrarea modelului în aplicație și datele reale (Olănescu Emanuel)
+% Inclus în doc/main.tex, în capitolul „Etapa 5”, cu \input{stage5_integration}
+% Cod: app/real_model.py, app/fetch_faers.py, app/app.py | Evaluări: app/evals/run_evals.py
+
+\section{Integrarea modelului în aplicație (Olănescu Emanuel)}
+\label{section:stage5_integration}
+
+În Etapele 1--4 aplicația afișa un model simulat, iar modelele echipei existau doar în notebook-uri. În Etapa 5 modelul ales în comparația finală din Etapa 4 (Secțiunea~\ref{section:stage4_final}) rulează în aplicație, pe date reale descărcate din FAERS, iar fiecare scor vine cu explicația lui.
+
+\subsection{Date reale: 605 semnale pentru 30 de medicamente}
+Scriptul \texttt{app/fetch\_faers.py} descarcă din openFDA (\texttt{drug/event}) datele pentru \textbf{30 de medicamente} frecvent folosite (statine, antibiotice, antidiabetice inclusiv semaglutidă și tirzepatidă, cardiovasculare, psihiatrice, AINS, isotretinoin, finasteridă etc.):
+\begin{itemize}
+    \item pentru fiecare medicament, cele mai raportate \textbf{20 de reacții}, plus 8 perechi cunoscute din literatură folosite în demonstrație (de exemplu levofloxacină -- ruptură de tendon, pioglitazonă -- cancer de vezică, tirzepatidă -- pancreatită);
+    \item termenii care nu descriu o reacție (\emph{off label use}, \emph{product issue}, \emph{no adverse event}, \emph{therapeutic response changed} etc.) sunt eliminați cu o listă de expresii regulate;
+    \item medicamentul este căutat atât după numele generic, cât și după numele comerciale (\texttt{generic\_name} sau \texttt{medicinalproduct}), exact ca la construcția trăsăturilor de antrenare. Pentru medicamentele noi, openFDA nu completează încă numele generic: tirzepatida avea doar 3\,776 de rapoarte, iar după adăugarea numelor Mounjaro și Zepbound are 181\,458;
+    \item tabelul $2 \times 2$, seriozitatea, decesele, vârsta, țările și seria lunară sunt obținute cu interogări \emph{count}, câte una pe medicament acolo unde este posibil (de exemplu numărul de rapoarte pentru toate reacțiile unui medicament într-o singură interogare). Interogările rulează în paralel (4 fire, sub limita de 240 de cereri pe minut) și sunt păstrate într-un cache local, astfel încât o reîmprospătare durează minute, nu ore.
+\end{itemize}
+Rezultatul este fișierul \texttt{app/data/signals\_faers.json}: \textbf{605 perechi medicament--reacție}, cu date până în septembrie 2026. Aplicația nu mai depinde de rețea în timpul demonstrației.
+
+\subsection{Schimbarea distribuției și modelul fără trăsături de volum}
+Regresia logistică din Etapa 4 (16 trăsături) a fost integrată mai întâi neschimbată. Pe cele 605 semnale ale aplicației a plasat însă \textbf{575 din 604 semnale (95\%) în banda High}. Cauza este o \textbf{schimbare de distribuție}: perechile OMOP de antrenare conțin multe medicamente rar folosite, în timp ce aplicația monitorizează medicamente foarte folosite, cu zeci sau sute de mii de rapoarte. Cele 4 trăsături de volum (numărul de rapoarte ale perechii, numărul de rapoarte ale medicamentului, $\chi^2$ și numărul de țări) au valori mult peste cele văzute la antrenare, iar modelul confundă un medicament folosit pe scară largă cu un semnal real.
+
+Am reantrenat de aceea aceeași regresie logistică (L1, $C = 0.1$, aceleași 239 de perechi de antrenare) \textbf{fără cele 4 trăsături de volum}. Penalizarea L1 păstrează 4 dintre cele 12 trăsături rămase: $\log \mathrm{PRR}$ (pondere $+0.70$ pe valoarea standardizată), IC ($+0.10$), procentul pacienților sub 40 de ani ($+0.10$) și trendul pe 12 luni ($-0.09$). Toate sunt măsuri \emph{relative}, care nu depind de cât de mult este folosit medicamentul. ROC-AUC este 0.673 pe validare, 0.787 pe testul OMOP și 0.856 pe EU-ADR. Testul pereche pe cele 166 de perechi de test (Secțiunea~\ref{section:stage5_stats}) arată că modelul nu pierde calitate față de cel din Etapa 4 și este semnificativ mai bun decât ordonarea după ROR. Pe cele 605 semnale distribuția devine plauzibilă: \textbf{238 High, 343 Medium, 24 Low}. Rezultatele și concluzia din Etapa 4 rămân valabile; schimbarea privește doar modelul folosit în aplicație.
+
+\subsection{Benzile de prioritate, alese pe validare}
+Scorul modelului este transformat în trei benzi cu praguri alese pe setul de \textbf{validare}, nu pe test:
+\begin{itemize}
+    \item \textbf{High} pentru scor $\geq 0.50$: pe validare 64\% dintre aceste perechi sunt reacții reale, pe test 75\%;
+    \item \textbf{Low} pentru scor $< 0.30$: sub acest prag se află 27\% dintre reacțiile reale din validare și 17\% din test, deci banda Low nu este o excludere automată, ci doar ultima în listă;
+    \item \textbf{Medium} între cele două.
+\end{itemize}
+Expertul poate schimba oricând banda unui semnal; aplicația marchează decizia ca \emph{Expert} și păstrează sugestia AI pentru comparație.
+
+\subsection{Explicația fiecărui scor (SHAP)}
+Pentru un model liniar, valorile Shapley se calculează exact: contribuția trăsăturii $j$ este aproximativ $w_j \cdot z_j$, unde $z_j = (x_j - \mu_j)/\sigma_j$ este distanța față de media perechilor de antrenare. Fișa semnalului afișează contribuțiile ca bare (verde = urcă scorul, roșu = îl coboară), pornind de la scorul perechii medii, iar lângă fiecare valoare apare media de la antrenare, de exemplu \emph{PRR = 25.16 (medie 1.69)}. Pentru levofloxacină -- ruptură de tendon, PRR și IC sunt de peste 3 abateri standard peste medie, iar scorul este 0.885 (High). Textul explicației este generat din aceste contribuții, fără un model de limbaj.
+
+\subsection{Interfața}
+Pagina de triaj are un rezumat al benzilor, filtre (medicament, text în numele reacției, bandă, scor minim), coloana cu numărul de țări și o bară de progres cât timp modelul evaluează semnalele. Fișa semnalului afișează toate trăsăturile folosite de model. Prioritatea ponderată și noutatea au fost integrate în aceeași pagină de Otniel și Yanira (Secțiunile~\ref{section:stage5_priority} și \ref{section:stage5_novelty}).
+
+\subsection{Evaluări automate și corecturi pe datele aplicației}
+Setul de 11 cazuri de test din \texttt{app/evals} (perechi cu răspuns cunoscut) a fost actualizat pentru noile date. Modelul real recunoaște corect dacă reacția este reală în \textbf{8 din 11} cazuri, la fel ca în etapa anterioară, dar banda de prioritate se potrivește doar în 5 din 11 cazuri. Diferențele apar la reacții reale, dar \textbf{deja cunoscute} (de exemplu în prospect), pe care experții le consideră mai puțin urgente. Modelul nu are această informație, ceea ce a motivat modulul de noutate și prioritatea ponderată.
+
+Verificând primele semnale din lista ordonată după prioritatea ponderată, am găsit reacții marcate ca noi deși prospectul le descrie cu alt termen, de exemplu isotretinoin -- \emph{Crohn's disease} (prospectul: \emph{inflammatory bowel disease}), isotretinoin -- \emph{unintended pregnancy} (\emph{contraindicated in pregnancy}, în avertizarea din chenar) sau quetiapină -- \emph{suicide attempt} (\emph{suicidal thoughts and behaviors}). Am adăugat sinonimele pentru 6 termeni ai aplicației, iar 8 semnale au trecut corect în categoria „în prospect” (412 în prospect, 193 noi). Termenii adăugați nu apar în OMOP sau EU-ADR, deci evaluarea modulului de noutate rămâne neschimbată.
+
+\subsection{Limite}
+\begin{itemize}
+    \item \textbf{Confuzia cu indicația:} unele reacții raportate sunt chiar boala tratată (montelukast -- \emph{wheezing}, prednison -- \emph{asthma}, warfarină -- \emph{atrial fibrillation}, metotrexat -- \emph{joint swelling}). Ele nu sunt în prospect ca reacții adverse, deci apar ca noi. O verificare a secțiunii \emph{indications and usage} din prospect ar putea marca aceste cazuri.
+    \item Câțiva termeni MedDRA descriu eșecul tratamentului, nu o reacție (\emph{treatment failure}, \emph{drug intolerance}) și ar trebui adăugați la lista de excluderi.
+    \item FAERS nu conține numărul de pacienți expuși, deci scorurile măsoară o \emph{raportare} disproporționată, nu un risc.
+\end{itemize}
